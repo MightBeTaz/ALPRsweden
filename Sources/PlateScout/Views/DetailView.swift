@@ -7,11 +7,20 @@ import PlateScoutCore
 struct DetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    /// Height of the vehicle details at scale 1, measured from the last layout.
+    @State private var naturalHeight: CGFloat = 0
+
+    /// Smallest scale used to fit the height; below this the pane scrolls instead.
+    private static let minFitScale: CGFloat = 0.62
 
     var body: some View {
         GeometryReader { geo in
-            // 1.0 at ~820 pt wide; 0.62 on a phone-width window; up to 1.5 on big screens.
-            let s = min(max(geo.size.width / 820, 0.62), 1.5)
+            let showingReport = !model.isLookingUp && model.current != nil
+            // Width-based scale: 1.0 at ~820 pt, 0.62 on phone widths, up to 1.5 on big screens.
+            let widthScale = min(max(geo.size.width / 820, 0.62), 1.5)
+            // Height-based scale: the largest that fits the whole details list without scrolling.
+            let fitScale = naturalHeight > 0 ? geo.size.height / naturalHeight : widthScale
+            let s = showingReport ? max(Self.minFitScale, min(widthScale, fitScale)) : widthScale
             let scaled = theme.scaled(s)
             ScrollView {
                 VStack(alignment: .leading, spacing: scaled.spacing * 1.5) {
@@ -29,15 +38,31 @@ struct DetailView: View {
                 }
                 .padding(.horizontal, scaled.padding * (geo.size.width < 560 ? 1 : 2))
                 .padding(.vertical, scaled.padding * 1.5)
+                .background {
+                    // Report the content height normalised to scale 1.
+                    GeometryReader { g in
+                        Color.clear.preference(key: ContentHeightKey.self, value: g.size.height / s)
+                    }
+                }
                 .frame(maxWidth: 1100 * s, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.never)
             .environment(\.theme, scaled)
+            .onPreferenceChange(ContentHeightKey.self) { h in
+                // Only react to real changes (6 %), so re-wrapped text can't make it oscillate.
+                guard showingReport, h > 0 else { return }
+                if naturalHeight == 0 || abs(h - naturalHeight) / naturalHeight > 0.06 { naturalHeight = h }
+            }
         }
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.4), value: model.current?.plate)
         .animation(.easeOut(duration: 0.22), value: model.isLookingUp)
     }
+}
+
+private struct ContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 struct EmptyStateView: View {

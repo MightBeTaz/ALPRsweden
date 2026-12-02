@@ -98,8 +98,6 @@ struct TopBar: View {
 
             Spacer(minLength: 8)
 
-            if !compact { LiveClock().padding(.horizontal, 8) }
-
             Menu {
                 ForEach(model.camera.devices) { device in
                     Button {

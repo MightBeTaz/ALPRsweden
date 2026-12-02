@@ -10,8 +10,10 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing) {
-            Wordmark(live: model.camera.isRunning)
-                .padding(.bottom, 4)
+            Text(ASCII.logo)
+                .font(theme.mono(12, .semibold))
+                .foregroundStyle(theme.accent)
+                .tracking(1.5)
 
             LiveCameraCard()
 
