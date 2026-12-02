@@ -132,7 +132,9 @@ struct VehicleReportView: View {
     @Environment(\.theme) private var theme
 
     private var police: Bool { model.policeStatus[report.plate] == true }
-    private var checkingPolice: Bool { model.police.checking == report.plate }
+    private var facts: VehiclePageFacts? { model.pageFacts[report.plate] }
+    private var checking: Bool { model.police.checking == report.plate }
+    private var pending: String { checking ? "Checking…" : "Unknown" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing * 2) {
@@ -142,34 +144,26 @@ struct VehicleReportView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(index: 1, title: "Vehicle").padding(.bottom, 6)
                     if let y = report.vehicle?.modelYear { SpecRow(label: "Model year", value: String(y)) }
-                    if let t = report.vehicle?.type { SpecRow(label: "Type", value: t) }
+                    if let t = report.vehicle?.type { SpecRow(label: "Type", value: SwedishTerms.vehicleType(t)) }
+                    if let b = facts?.body { SpecRow(label: "Body", value: SwedishTerms.body(b)) }
                     if let c = report.vehicle?.color {
-                        SpecRow(label: "Colour", value: c.capitalized, swatch: SwedishColor.color(for: c))
+                        SpecRow(label: "Colour", value: SwedishTerms.colour(c), swatch: SwedishColor.color(for: c))
                     }
-                    if let f = report.vehicle?.fuel { SpecRow(label: "Fuel", value: f) }
+                    if let f = report.vehicle?.fuel { SpecRow(label: "Fuel", value: SwedishTerms.fuel(f)) }
+                    if let g = facts?.gearbox { SpecRow(label: "Gearbox", value: SwedishTerms.gearbox(g)) }
+                    if let d = facts?.drive { SpecRow(label: "Drive", value: SwedishTerms.drive(d)) }
+                    if let hp = facts?.horsepower { SpecRow(label: "Power", value: SwedishTerms.horsepower(hp)) }
+                    if let m = facts?.mileage { SpecRow(label: "Mileage", value: SwedishTerms.mileage(m)) }
+                    if let sw = facts?.soldInSweden { SpecRow(label: "Sold new in Sweden", value: SwedishTerms.yesNo(sw)) }
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(index: 2, title: "Status").padding(.bottom, 6)
-                    if model.preferences.prefs.policeAlerts {
-                        SpecRow(label: "Police", value: policeText, highlight: police ? theme.danger : nil)
-                    }
-                    if model.preferences.prefs.includeListing {
-                        SpecRow(label: "Market", value: report.isForSale ? "For sale" : "Not listed",
-                                highlight: report.isForSale ? theme.accent : nil)
-                    }
-                }
-
-                if report.listing?.ads.first != nil || !(report.similar?.ads.isEmpty ?? true) {
-                    VStack(alignment: .leading, spacing: 12 * theme.scale) {
-                        SectionLabel(index: 3, title: "Market", trailing: report.similar.map { "\($0.total) similar" })
-                        if let ad = report.listing?.ads.first { ListingCard(ad: ad, title: "Listed for sale") }
-                        if let similar = report.similar {
-                            ForEach(Array(similar.ads.prefix(3).enumerated()), id: \.offset) { _, ad in
-                                ListingCard(ad: ad, title: ad.level ?? "Ad")
-                            }
-                        }
-                    }
+                    SpecRow(label: "Road use", value: roadUseText,
+                            highlight: facts?.registeredForRoadUse == false ? theme.warning : nil)
+                    SpecRow(label: "Stolen", value: stolenText,
+                            highlight: facts?.reportedStolen == true ? theme.danger : nil)
+                    SpecRow(label: "Police", value: policeText, highlight: police ? theme.danger : nil)
                 }
             } else {
                 notFound
@@ -181,11 +175,21 @@ struct VehicleReportView: View {
         }
     }
 
+    private var roadUseText: String {
+        guard let status = facts?.status else { return pending }
+        return SwedishTerms.status(status)
+    }
+
+    private var stolenText: String {
+        guard let facts else { return pending }
+        return facts.reportedStolen ? "Reported stolen" : "No report on biluppgifter.se"
+    }
+
     private var policeText: String {
         switch model.policeStatus[report.plate] {
-        case .some(true): return "Kan tillhöra Polisen"
+        case .some(true): return "May belong to the police"
         case .some(false): return "No"
-        case .none: return checkingPolice ? "Checking…" : "Unknown"
+        case .none: return pending
         }
     }
 
@@ -193,8 +197,16 @@ struct VehicleReportView: View {
         VStack(alignment: .leading, spacing: 14 * theme.scale) {
             HStack(alignment: .center, spacing: 10) {
                 PlateBadge(plate: report.plate, size: .large)
+                if facts?.reportedStolen == true {
+                    Text("STOLEN")
+                        .font(theme.mono(13, .heavy))
+                        .tracking(3)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(theme.danger, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
                 if police {
-                    Text("POLIS")
+                    Text("POLICE")
                         .font(theme.mono(13, .heavy))
                         .tracking(3)
                         .foregroundStyle(.white)
@@ -241,13 +253,15 @@ struct VehicleReportView: View {
 
     private var subtitle: String {
         guard let v = report.vehicle else { return "no vehicle found for this plate" }
-        return [v.modelYear.map(String.init), v.type, v.color, v.fuel].compactMap { $0 }.joined(separator: " — ")
+        return [v.modelYear.map(String.init), v.type.map(SwedishTerms.vehicleType),
+                v.color.map(SwedishTerms.colour), v.fuel.map(SwedishTerms.fuel)]
+            .compactMap { $0 }.joined(separator: " — ")
     }
 
     private var notFound: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionLabel(index: 1, title: "No vehicle found")
-            Text(report.messages.first ?? "The plate may have been misread. Try again or type it in the sidebar.")
+            Text("biluppgifter.se has no vehicle with this registration number. The plate may have been misread. Try again or type it in the sidebar.")
                 .font(theme.font(14))
                 .foregroundStyle(theme.textMuted)
         }
@@ -289,48 +303,6 @@ struct SpecRow: View {
         .overlay(alignment: .bottom) { Rectangle().fill(theme.border).frame(height: 1) }
         .onHover { hovering = $0 }
         .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.3), value: hovering)
-    }
-}
-
-struct ListingCard: View {
-    let ad: MarketAd
-    var title: String
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            AsyncImage(url: ad.thumbnail.flatMap(URL.init(string:))) { phase in
-                if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
-                else { theme.surfaceRaised.overlay(Image(systemName: "car").foregroundStyle(theme.textMuted)) }
-            }
-            .frame(width: 130 * theme.scale, height: 86 * theme.scale)
-            .clipShape(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("── \(title)").font(theme.mono(10, .semibold)).foregroundStyle(theme.accent)
-                Text(ad.title ?? "Ad").font(theme.font(14, .semibold)).foregroundStyle(theme.text).lineLimit(2)
-                Text([ad.price, ad.mileage, ad.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                    .font(theme.mono(12)).foregroundStyle(theme.text)
-                HStack(spacing: 8) {
-                    if let g = ad.grade { Text("grade \(g, specifier: "%.1f")/10") }
-                    if let level = ad.level { Text(level).foregroundStyle(toneColor(ad.levelTone)) }
-                    if let seller = ad.seller { Text("· \(seller)\(ad.city.map { ", \($0)" } ?? "")") }
-                }
-                .font(theme.font(11))
-                .foregroundStyle(theme.textMuted)
-                .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .card()
-    }
-
-    private func toneColor(_ tone: String?) -> Color {
-        switch tone {
-        case "ok": return theme.success
-        case "warn": return theme.danger
-        default: return theme.textMuted
-        }
     }
 }
 

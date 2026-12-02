@@ -143,7 +143,7 @@ private struct RecognitionSettings: View {
                 Stepper("Confirm after \(store.prefs.requiredHits) matching frame\(store.prefs.requiredHits == 1 ? "" : "s")",
                         value: $store.prefs.requiredHits, in: 1...6)
                 stepper("Ignore same plate for", value: $store.prefs.cooldownSeconds, range: 5...600, step: 5, format: "%.0f s")
-                Toggle("Accept personalised plates (egna skyltar)", isOn: $store.prefs.allowPersonalPlates)
+                Toggle("Accept personalised (vanity) plates", isOn: $store.prefs.allowPersonalPlates)
             }
             Section("Region of interest") {
                 Toggle("Only look inside a region", isOn: $store.prefs.useROI)
@@ -202,12 +202,8 @@ private struct LookupSettings: View {
                 Stepper("Keep the red border for \(Int(store.prefs.policeAlertSeconds)) s",
                         value: $store.prefs.policeAlertSeconds, in: 5...120, step: 5)
                 Toggle("Alert sound", isOn: $store.prefs.policeSound)
-                Text("Uses biluppgifter.se's own “Kan tillhöra Polisen” flag, read from the public vehicle page (no login, no owner data). Works for marked and unmarked cars that biluppgifter.se flags.")
+                Text("Uses biluppgifter.se's own “may belong to the police” flag, read from the public vehicle page together with road status, theft reports and specs (no login, no owner data). Works for marked and unmarked cars that biluppgifter.se flags.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Details to fetch") {
-                Toggle("Whether the vehicle is for sale", isOn: $store.prefs.includeListing)
-                Toggle("Similar vehicles for sale", isOn: $store.prefs.includeSimilar)
             }
             Section("Cache & history") {
                 Stepper("Cache results for \(Int(store.prefs.cacheMinutes)) min", value: $store.prefs.cacheMinutes, in: 0...240, step: 5)

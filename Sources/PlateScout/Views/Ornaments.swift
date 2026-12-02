@@ -13,7 +13,7 @@ enum ASCII {
 
     static let logo = "▞▚ PLATESCOUT"
 
-    static let police = "[!]  P O L I S  [!]"
+    static let police = "[!]  P O L I C E  [!]"
 
     /// `── title ───────` style section rule.
     static func rule(_ title: String, width: Int = 26) -> String {

@@ -30,9 +30,8 @@ The core builds on Linux, so CI can run the real OpenALPR integration test there
 - Lazy `initialize` + `notifications/initialized`. Keeps the `Mcp-Session-Id` if issued, and re-initializes once on HTTP 404.
 - Tools used, run in parallel:
   - `get_vehicle {regnrOrVin}` → `VehicleInfo` (name, modelYear, type, color, fuel, url)
-  - `get_vehicle_owner {regnrOrVin}` → `OwnerInfo` (ownerType, city, ownedSince, protected, url, loginUrl)
-  - `search_vehicle_classifieds {regnr}` → `MarketResult`: is this vehicle for sale?
-  - `search_vehicle_classifieds {make, yearMin, yearMax}` → similar vehicles (optional)
+  - The app only calls `get_vehicle` now. Owner and market tools are supported by the core library but disabled (privacy; market data was always empty).
+- `PoliceChecker` reads the public vehicle page (hidden WebKit, no login) for the police flag, road status, theft notice and specs → `VehiclePageFacts`, translated by `SwedishTerms`.
 - Results come from `structuredContent`. Tool errors (`isError: true`) become messages on the report.
 - Reports are cached per plate (default 15 min), and concurrent lookups of the same plate share one request.
 

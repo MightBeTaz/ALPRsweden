@@ -84,8 +84,6 @@ struct Preferences: Codable, Equatable {
     // Lookup
     var endpoint: String = BiluppgifterService.defaultEndpoint.absoluteString
     var autoLookup: Bool = true
-    var includeListing: Bool = true
-    var includeSimilar: Bool = false
     var cacheMinutes: Double = 15
     var playSound: Bool = true
     var historyLimit: Int = 200
@@ -117,8 +115,7 @@ struct Preferences: Codable, Equatable {
         requiredHits = d(.requiredHits, requiredHits); cooldownSeconds = d(.cooldownSeconds, cooldownSeconds)
         allowPersonalPlates = d(.allowPersonalPlates, allowPersonalPlates); useROI = d(.useROI, useROI); roi = d(.roi, roi)
         endpoint = d(.endpoint, endpoint); autoLookup = d(.autoLookup, autoLookup)
-        includeListing = d(.includeListing, includeListing)
-        includeSimilar = d(.includeSimilar, includeSimilar); cacheMinutes = d(.cacheMinutes, cacheMinutes)
+        cacheMinutes = d(.cacheMinutes, cacheMinutes)
         playSound = d(.playSound, playSound); historyLimit = d(.historyLimit, historyLimit)
         policeAlerts = d(.policeAlerts, policeAlerts); policeAlertSeconds = d(.policeAlertSeconds, policeAlertSeconds)
         policeSound = d(.policeSound, policeSound)
@@ -133,7 +130,8 @@ struct Preferences: Codable, Equatable {
 
     var lookupOptions: LookupOptions {
         // Owner data is never fetched (privacy). Police status comes from PoliceChecker.
-        LookupOptions(includeOwner: false, includeListing: includeListing, includeSimilar: includeSimilar)
+        // Market data was always empty for scanned cars, so it is no longer fetched.
+        LookupOptions(includeOwner: false, includeListing: false, includeSimilar: false)
     }
 
     var stabilizerConfig: PlateStabilizer.Config {

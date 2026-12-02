@@ -374,7 +374,7 @@ struct PoliceAlertOverlay: View {
                     Text(SwedishPlate.formatted(alert.plate)).font(theme.mono(12, .bold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 3))
-                    Text("KAN TILLHÖRA POLISEN").font(theme.mono(10, .semibold)).opacity(0.9)
+                    Text("MAY BELONG TO THE POLICE").font(theme.mono(10, .semibold)).opacity(0.9)
                     Button { model.dismissPoliceAlert() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                         .buttonStyle(.plain)
                         .help("Dismiss")

@@ -17,6 +17,8 @@ struct ScanRecord: Identifiable, Codable, Hashable {
     var cropPNG: Data?
     /// biluppgifter.se's "Kan tillhöra Polisen" flag, once checked.
     var police: Bool?
+    /// Public facts from the vehicle page (road status, stolen report, specs).
+    var facts: VehiclePageFacts?
 }
 
 /// Active police-vehicle alert (drives the red border).
@@ -76,6 +78,8 @@ final class AppModel {
     var policeAlert: PoliceAlert?
     /// Police flag per plate (true/false once checked).
     var policeStatus: [String: Bool] = [:]
+    /// Public vehicle-page facts per plate (road status, stolen report, specs).
+    var pageFacts: [String: VehiclePageFacts] = [:]
 
     // Diagnostics
     var diagnostics = DiagnosticsState()
@@ -97,7 +101,10 @@ final class AppModel {
         service = BiluppgifterService(endpoint: URL(string: p.endpoint) ?? BiluppgifterService.defaultEndpoint,
                                       cacheTTL: p.cacheMinutes * 60)
         history = HistoryStore.load()
-        for rec in history { if let p = rec.police { policeStatus[rec.plate] = p } }
+        for rec in history {
+            if let p = rec.police { policeStatus[rec.plate] = p }
+            if let f = rec.facts, pageFacts[rec.plate] == nil { pageFacts[rec.plate] = f }
+        }
 
         camera.resolution = p.resolution
         camera.autoSwitchToContinuity = p.autoSwitchToContinuity
@@ -266,16 +273,18 @@ final class AppModel {
         lookupTask = Task {
             let report = await service.lookup(plate: plate, options: options)
             // Only real vehicles get a police check (misreads would just time out).
-            if report.isFound, self.prefs.policeAlerts { self.checkPolice(plate) }
+            if report.isFound { self.checkPolice(plate) }
             guard !Task.isCancelled else { return }
             self.current = report
             self.isLookingUp = false
             self.lookingUpPlate = nil
-            if !report.messages.isEmpty { self.log("Lookup \(plate): \(report.messages.joined(separator: " | "))") }
+            if !report.isFound { self.log("Lookup \(plate): no vehicle found on biluppgifter.se") }
+            else if !report.messages.isEmpty { self.log("Lookup \(plate): \(report.messages.joined(separator: " | "))") }
             var rec = ScanRecord(plate: plate, date: Date(), source: source, confidence: confidence,
                                  report: report, cropPNG: crop.flatMap(Self.png))
             rec.report?.owner = nil
             rec.police = self.policeStatus[plate]
+            rec.facts = self.pageFacts[plate]
             self.record(rec)
         }
     }
@@ -324,20 +333,23 @@ final class AppModel {
         Task {
             let outcome = await police.check(plate)
             switch outcome {
-            case .police:
-                policeStatus[plate] = true
-                log("Police vehicle: \(plate) (biluppgifter.se: Kan tillhöra Polisen)")
-                raisePoliceAlert(plate)
-            case .notPolice:
-                policeStatus[plate] = false
-            case .verificationNeeded:
-                log("Police check for \(plate) needs a one-time verification on biluppgifter.se")
-            case .failed(let why):
-                log("Police check for \(plate) failed: \(why)")
-            }
-            if let flag = policeStatus[plate] {
-                for i in history.indices where history[i].plate == plate { history[i].police = flag }
+            case .facts(let facts):
+                pageFacts[plate] = facts
+                policeStatus[plate] = facts.police
+                if facts.police {
+                    log("Police vehicle: \(plate) (biluppgifter.se: may belong to the police)")
+                    if prefs.policeAlerts { raisePoliceAlert(plate) }
+                }
+                if facts.reportedStolen { log("Vehicle \(plate) is reported stolen on biluppgifter.se") }
+                for i in history.indices where history[i].plate == plate {
+                    history[i].police = facts.police
+                    history[i].facts = facts
+                }
                 HistoryStore.save(history)
+            case .verificationNeeded:
+                log("Vehicle page check for \(plate) needs a one-time verification on biluppgifter.se")
+            case .failed(let why):
+                log("Vehicle page check for \(plate) failed: \(why)")
             }
         }
     }

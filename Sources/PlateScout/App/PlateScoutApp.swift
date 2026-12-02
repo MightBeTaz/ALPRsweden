@@ -134,7 +134,7 @@ struct VerificationWindow: View {
                 Image(systemName: model.police.needsVerification ? "checkmark.shield" : "checkmark.seal.fill")
                     .foregroundStyle(model.police.needsVerification ? theme.warning : theme.success)
                 Text(model.police.needsVerification
-                     ? "Complete the check below once. PlateScout only reads the “Kan tillhöra Polisen” flag."
+                     ? "Complete the check below once. PlateScout only reads public vehicle facts and the police flag."
                      : "Verified. You can close this window.")
                     .font(theme.font(12))
                 Spacer()

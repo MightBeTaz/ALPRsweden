@@ -187,3 +187,28 @@ final class OpenALPRIntegrationTests: XCTestCase {
         return (px, w, h)
     }
 }
+
+final class SwedishTermsTests: XCTestCase {
+    func testTranslations() {
+        XCTAssertEqual(SwedishTerms.vehicleType("Personbil"), "Passenger car")
+        XCTAssertEqual(SwedishTerms.vehicleType("Lätt lastbil"), "Light truck")
+        XCTAssertEqual(SwedishTerms.colour("flerfärgad"), "Multicoloured")
+        XCTAssertEqual(SwedishTerms.colour("svart"), "Black")
+        XCTAssertEqual(SwedishTerms.fuel("Bensin"), "Petrol")
+        XCTAssertEqual(SwedishTerms.fuel("Laddhybrid"), "Plug-in hybrid")
+        XCTAssertEqual(SwedishTerms.status("I trafik"), "Registered for road use")
+        XCTAssertEqual(SwedishTerms.status("Avställd"), "Off the road (temporarily deregistered)")
+        XCTAssertEqual(SwedishTerms.body("Kombi"), "Estate")
+        XCTAssertEqual(SwedishTerms.gearbox("Automat"), "Automatic")
+        XCTAssertEqual(SwedishTerms.mileage("14 157 mil"), "141 570 km")
+        XCTAssertEqual(SwedishTerms.horsepower("272 HK"), "272 hp")
+        XCTAssertEqual(SwedishTerms.yesNo("Ja"), "Yes")
+        XCTAssertEqual(SwedishTerms.vehicleType("Okänd"), "Okänd", "unknown values pass through")
+    }
+
+    func testRoadUse() {
+        XCTAssertEqual(VehiclePageFacts(status: "I trafik").registeredForRoadUse, true)
+        XCTAssertEqual(VehiclePageFacts(status: "Avställd").registeredForRoadUse, false)
+        XCTAssertNil(VehiclePageFacts().registeredForRoadUse)
+    }
+}

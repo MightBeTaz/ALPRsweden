@@ -97,8 +97,8 @@ struct HistoryRow: View {
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     AgeLabel(date: record.date)
-                    if police { Text("· POLIS").foregroundStyle(theme.danger).fontWeight(.bold) }
-                    if record.report?.isForSale == true { Text("· for sale").foregroundStyle(theme.accent) }
+                    if police { Text("· POLICE").foregroundStyle(theme.danger).fontWeight(.bold) }
+                    if record.facts?.reportedStolen == true { Text("· STOLEN").foregroundStyle(theme.danger).fontWeight(.bold) }
                 }
                 .font(theme.mono(10))
                 .foregroundStyle(theme.textMuted)
