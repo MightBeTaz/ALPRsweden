@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"content":[{"type":"text","text":"0 fordon till salu matchar. Alla: https://biluppgifter.se/marknad/?ref=ai\n\n"}],"structuredContent":{"total":0,"marketUrl":"https://biluppgifter.se/marknad/?ref=ai","ads":[]}},"id":6,"jsonrpc":"2.0"}
+

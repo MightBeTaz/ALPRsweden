@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"content":[{"type":"text","text":"KLM234: Dodge B300 Maxivan, 1977\nLätt lastbil · vit · Bensin\nHistorik, ägare, mätarställning, besiktning och värdering: https://biluppgifter.se/fordon/klm234/?ref=ai"}],"structuredContent":{"regnr":"KLM234","name":"Dodge B300 Maxivan","modelYear":1977,"type":"Lätt lastbil","color":"vit","fuel":"Bensin","url":"https://biluppgifter.se/fordon/klm234/?ref=ai"}},"id":3,"jsonrpc":"2.0"}
+

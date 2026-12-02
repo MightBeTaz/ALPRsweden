@@ -1,0 +1,153 @@
+import Foundation
+import Observation
+import PlateScoutCore
+
+enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+enum FontStyle: String, Codable, CaseIterable, Identifiable {
+    case standard, rounded, monospaced, serif
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+enum EngineChoice: String, Codable, CaseIterable, Identifiable {
+    /// OpenALPR if installed, otherwise Apple Vision.
+    case automatic
+    case openALPR
+    case vision
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .automatic: return "Automatic (OpenALPR, fall back to Vision)"
+        case .openALPR: return "OpenALPR only"
+        case .vision: return "Apple Vision only"
+        }
+    }
+}
+
+enum CaptureResolution: String, Codable, CaseIterable, Identifiable {
+    case hd720, hd1080, uhd4K
+    var id: String { rawValue }
+    var label: String {
+        switch self { case .hd720: return "720p"; case .hd1080: return "1080p"; case .uhd4K: return "4K" }
+    }
+}
+
+/// A rectangle in normalized (0...1, top-left origin) frame coordinates.
+struct NormalizedRect: Codable, Equatable {
+    var x: Double = 0.1, y: Double = 0.25, width: Double = 0.8, height: Double = 0.5
+}
+
+/// Every user setting, persisted as one JSON blob in UserDefaults.
+/// New fields must have defaults so older saved blobs keep decoding.
+struct Preferences: Codable, Equatable {
+    // Appearance
+    var themePreset: String = ThemePreset.studio.rawValue
+    var accentHex: String = "#3B82F6"
+    var useCustomAccent: Bool = false
+    var appearance: AppearanceMode = .system
+    var cornerRadius: Double = 14
+    var fontStyle: FontStyle = .standard
+    var compact: Bool = false
+    var showConfidence: Bool = true
+
+    // Camera
+    var cameraID: String?
+    var autoSwitchToContinuity: Bool = true
+    var mirrorPreview: Bool = false
+    var resolution: CaptureResolution = .hd1080
+    var showPreviewOverlay: Bool = true
+
+    // Recognition
+    var engine: EngineChoice = .automatic
+    var openALPRPrefix: String = ""
+    var country: String = "eu"
+    var region: String = "se"
+    var maxFPS: Double = 8
+    var maxProcessingWidth: Int = 1280
+    var minConfidence: Double = 75
+    var requiredHits: Int = 2
+    var cooldownSeconds: Double = 60
+    var allowPersonalPlates: Bool = false
+    var useROI: Bool = false
+    var roi: NormalizedRect = NormalizedRect()
+
+    // Lookup
+    var endpoint: String = BiluppgifterService.defaultEndpoint.absoluteString
+    var autoLookup: Bool = true
+    var includeOwner: Bool = true
+    var includeListing: Bool = true
+    var includeSimilar: Bool = false
+    var cacheMinutes: Double = 15
+    var playSound: Bool = true
+    var historyLimit: Int = 200
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        // Decode field by field with fallbacks, so adding settings never wipes old ones.
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func d<T: Decodable>(_ key: CodingKeys, _ current: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? current }
+        themePreset = d(.themePreset, themePreset); accentHex = d(.accentHex, accentHex)
+        useCustomAccent = d(.useCustomAccent, useCustomAccent); appearance = d(.appearance, appearance)
+        cornerRadius = d(.cornerRadius, cornerRadius); fontStyle = d(.fontStyle, fontStyle)
+        compact = d(.compact, compact); showConfidence = d(.showConfidence, showConfidence)
+        cameraID = (try? c.decodeIfPresent(String.self, forKey: .cameraID)) ?? nil
+        autoSwitchToContinuity = d(.autoSwitchToContinuity, autoSwitchToContinuity)
+        mirrorPreview = d(.mirrorPreview, mirrorPreview); resolution = d(.resolution, resolution)
+        showPreviewOverlay = d(.showPreviewOverlay, showPreviewOverlay)
+        engine = d(.engine, engine); openALPRPrefix = d(.openALPRPrefix, openALPRPrefix)
+        country = d(.country, country); region = d(.region, region); maxFPS = d(.maxFPS, maxFPS)
+        maxProcessingWidth = d(.maxProcessingWidth, maxProcessingWidth); minConfidence = d(.minConfidence, minConfidence)
+        requiredHits = d(.requiredHits, requiredHits); cooldownSeconds = d(.cooldownSeconds, cooldownSeconds)
+        allowPersonalPlates = d(.allowPersonalPlates, allowPersonalPlates); useROI = d(.useROI, useROI); roi = d(.roi, roi)
+        endpoint = d(.endpoint, endpoint); autoLookup = d(.autoLookup, autoLookup)
+        includeOwner = d(.includeOwner, includeOwner); includeListing = d(.includeListing, includeListing)
+        includeSimilar = d(.includeSimilar, includeSimilar); cacheMinutes = d(.cacheMinutes, cacheMinutes)
+        playSound = d(.playSound, playSound); historyLimit = d(.historyLimit, historyLimit)
+    }
+
+    var lookupOptions: LookupOptions {
+        LookupOptions(includeOwner: includeOwner, includeListing: includeListing, includeSimilar: includeSimilar)
+    }
+
+    var stabilizerConfig: PlateStabilizer.Config {
+        .init(requiredHits: requiredHits, window: 2.0, minConfidence: minConfidence, cooldown: cooldownSeconds)
+    }
+}
+
+@Observable
+final class PreferencesStore {
+    private static let key = "PlateScout.preferences.v1"
+
+    var prefs: Preferences {
+        didSet { if prefs != oldValue { save() } }
+    }
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key),
+           let decoded = try? JSONDecoder().decode(Preferences.self, from: data) {
+            prefs = decoded
+        } else {
+            prefs = Preferences()
+        }
+    }
+
+    func resetAppearance() {
+        let d = Preferences()
+        prefs.themePreset = d.themePreset; prefs.accentHex = d.accentHex; prefs.useCustomAccent = false
+        prefs.appearance = d.appearance; prefs.cornerRadius = d.cornerRadius; prefs.fontStyle = d.fontStyle
+        prefs.compact = d.compact
+    }
+
+    func resetAll() { prefs = Preferences() }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(prefs) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}

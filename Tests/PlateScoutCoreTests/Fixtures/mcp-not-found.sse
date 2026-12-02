@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"content":[{"type":"text","text":"Hittade inget fordon för 'ABC123'. Ange ett svenskt registreringsnummer (tre bokstäver, två siffror, en bokstav eller siffra) eller ett VIN med 17 tecken."}],"isError":true},"id":3,"jsonrpc":"2.0"}
+

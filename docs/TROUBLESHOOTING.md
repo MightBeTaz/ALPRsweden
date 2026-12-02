@@ -1,0 +1,66 @@
+# Troubleshooting
+
+Start with the **viewfinder** (⌥⌘V). Its *Log* and *Engine* tabs answer most questions.
+
+## OpenALPR
+
+**The status pill says "Apple Vision" or "No engine".**
+OpenALPR wasn't found or failed to load. The log shows the reason. Common causes:
+
+- Not installed. Run `make openalpr`.
+- Installed to a custom prefix. Set *Settings › Recognition › OpenALPR prefix*.
+- Homebrew libraries were upgraded after building (e.g. `brew upgrade opencv` changed the dylib version). The log then says *Library not loaded: …libopencv…*. Rebuild with `make openalpr`.
+- After changing the prefix to a *different* library, restart the app. A process can only load one libopenalpr.
+
+**`make openalpr` fails.**
+
+- `Could not find a package configuration file provided by "OpenCV"`: run `brew reinstall opencv`, then retry.
+- `Package 'tesseract' not found`: run `brew install pkgconf tesseract leptonica`.
+- `Compatibility with CMake < 3.5 has been removed`: the script already passes `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Make sure you're on the latest script, or `brew upgrade cmake`.
+- Build output and sources are in `~/.platescout/build/openalpr`. You can delete that folder to start from scratch.
+
+**Check OpenALPR by hand:**
+
+```bash
+~/.platescout/openalpr/bin/alpr --config ~/.platescout/openalpr/etc/openalpr/openalpr.conf -c eu -p se scripts/assets/sample-ABC12D.jpg
+```
+
+## Recognition quality
+
+| Symptom in the viewfinder | Fix |
+|---|---|
+| No boxes at all | Plate too small or blurry. Get closer, use the iPhone camera, raise *Analysis width* to 1920/Full, or check the ROI. |
+| Orange box with garbage text | Glare or angle. Try the *High contrast* filter to judge it, reduce the angle, and avoid direct sunlight on the plate. |
+| Correct text, never confirmed | Lower *Minimum confidence* or set *Confirm after* to 1 frame. |
+| Correct plate looked up again and again | Raise the cooldown (*Ignore same plate for*). |
+| Personalised plates ignored | Enable *Accept personalised plates*. Expect more false reads. |
+| High CPU use | Lower *Max frames analysed / s* (4–6 is plenty) or *Analysis width*. |
+
+## Cameras
+
+- **No prompt / black preview:** *System Settings › Privacy & Security › Camera* → enable PlateScout. If you ran it from Xcode or `swift run`, the permission belongs to that host app (Xcode/Terminal).
+- **"Could not use … It may be in use by another app":** close FaceTime, Zoom, Photo Booth, browsers using the camera, etc.
+- **iPhone missing:** same Apple ID, Wi-Fi and Bluetooth on, phone locked, nearby and not in use by another app. *Settings › General › AirPlay & Continuity › Continuity Camera* must be on. Click *Refresh* in the camera menu.
+- **The app keeps switching to the iPhone:** turn off *Switch to iPhone automatically*.
+
+## Lookups
+
+- **"No vehicle found":** the plate doesn't exist (usually a misread) or isn't Swedish. Compare against the candidates in the viewfinder.
+- **Network errors:** check that `https://biluppgifter.se/mcp/` is reachable. You can test with:
+
+  ```bash
+  curl -s -X POST https://biluppgifter.se/mcp/ -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+  ```
+
+- **Stale data:** *Diagnostics › Clear Lookup Cache*, or *Refresh* on the vehicle card.
+- **Owner names:** never available through the API by design. Use *Owner details (BankID)* to open biluppgifter.se.
+
+## Resetting
+
+- Settings: *Settings › Lookup › Reset all settings*, or run:
+
+  ```bash
+  defaults delete app.platescout.PlateScout
+  ```
+
+- History: *Scanner › Clear History…* or delete `~/Library/Application Support/PlateScout/history.json`.

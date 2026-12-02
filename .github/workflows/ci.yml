@@ -1,0 +1,44 @@
+name: CI
+
+# macOS runner minutes count 10x against private-repo quotas, so this runs on
+# pull requests and on demand rather than on every push.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-linux:
+    name: Core tests (Linux + real OpenALPR)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenALPR build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libopencv-dev libtesseract-dev libleptonica-dev libcurl4-openssl-dev
+      - name: Build OpenALPR (same script as on the Mac)
+        run: PREFIX=$HOME/.platescout/openalpr ./scripts/install-openalpr.sh
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
+      - name: Test core library (the app target is macOS-only)
+        run: |
+          mkdir -p /tmp/core/Sources
+          cp -r Sources/PlateScoutCore Sources/COpenALPR /tmp/core/Sources/
+          cp -r Tests /tmp/core/
+          sed -e '/executableTarget(/,/),$/d' -e '/\.executable(/d' Package.swift > /tmp/core/Package.swift
+          cd /tmp/core && PLATESCOUT_OPENALPR_PREFIX=$HOME/.platescout/openalpr swift test
+
+  macos-app:
+    name: Build app (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: swift test
+      - name: Build PlateScout.app
+        run: ./scripts/build-app.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlateScout.app
+          path: build/PlateScout.app
