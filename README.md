@@ -5,14 +5,15 @@
 A native macOS app for Apple Silicon (M1–M5) that reads Swedish licence plates in real time with **OpenALPR** and looks them up through the **biluppgifter.se MCP server** (`https://biluppgifter.se/mcp/`). Results show up in a clean "quick view" card.
 
 - **Real-time recognition:** OpenALPR (native arm64 build), with Apple Vision as a fallback when OpenALPR isn't installed.
-- **Instant lookup:** make/model, year, type, colour, fuel, owner type and city, how long it has been owned, and whether it is **for sale right now** (price and market grade). Similar vehicles for sale are optional.
+- **Instant lookup:** make/model, year, type, colour, fuel, and whether it is **for sale right now** (price and market grade). Similar vehicles for sale are optional. **No owner details are ever fetched or shown.**
+- **Police alert:** a red pulsing border around the window when biluppgifter.se flags the vehicle as *"Kan tillhöra Polisen"*. This covers marked **and unmarked** cars, without login or owner data (see [Police alert](#police-alert)).
 - **Any camera:** built-in FaceTime camera, USB/external webcams, and **iPhone Continuity Camera**. It switches to the iPhone automatically when the phone connects and falls back when it disconnects.
 - **Viewfinder (diagnostics):** shows the exact frame OpenALPR analysed, with detection boxes, the candidate list, confidence, timings, raw JSON and a log. Use it when a plate won't read.
-- **Modern, minimal UI:** five themes, light/dark/system mode, custom accent colour, corner radius, typeface and compact layout. Every colour comes from one token file, so it's easy to match a website.
+- **Dark, minimal UI:** the default *Noir* theme with ASCII details and light animations, a collapsible and resizable sidebar, and content that scales with the window. Five other themes, custom accent, radius, typeface and compact layout are in Settings.
 - **Smart de-duplication:** a plate must be read in several frames before it counts, and a parked car won't trigger a lookup on every frame.
-- **History:** recent scans with the camera's crop of each plate, saved locally.
+- **History:** recent scans with the camera's crop of each plate, saved locally. Times tick every second for the first minute, then in 5-second steps.
 
-> Only Swedish registration numbers are supported by biluppgifter.se. Owner **names and addresses are never returned** by the API; biluppgifter.se shows them only after BankID login on their site.
+> Only Swedish registration numbers are supported by biluppgifter.se.
 
 ---
 
@@ -99,15 +100,28 @@ The Info.plist is embedded in the executable, so camera permission also works un
 └──────────────┴───────────────────────────────────────────────┘
 ```
 
-- **Toolbar:** status pill (Live/Paused and the engine), camera picker, Scan/Pause, **Diagnostics** menu, Settings.
-- **Sidebar:** live preview (double-click opens the viewfinder), a manual plate lookup field, and history (right-click a row to look it up again, copy, open, or remove).
-- **Detail:** everything biluppgifter.se returned, with buttons to open the vehicle page or the BankID owner page.
+- **Toolbar:** sidebar toggle, status pill (live/paused and the engine), camera picker, Scan/Pause, **Diagnostics** menu, Settings.
+- **Sidebar:** live preview (double-click opens the viewfinder), a manual plate lookup field, and history (right-click a row to look it up again or remove it). Drag its edge to resize (double-click resets), or hide it with ⌃⌘S.
+- **Detail:** vehicle facts, for-sale status and the police flag. It scales with the window and stacks vertically when narrow.
+
+### Police alert
+
+biluppgifter.se shows *"Kan tillhöra Polisen — Nuvarande ägare ser ut att vara Polismyndigheten"* on vehicles it believes belong to the police, marked or unmarked. Its MCP API doesn't expose that flag, so for each **confirmed** plate PlateScout:
+
+1. opens the **public, logged-out** vehicle page in a hidden WebKit view (images, fonts, media and third-party scripts are blocked, so it's quick),
+2. reads one thing, whether that banner is present, and nothing else,
+3. caches the answer for 24 hours.
+
+When the banner is present, the window gets a pulsing red border and a `[!] P O L I S [!]` banner (with an optional sound) for 20 s, adjustable in *Settings › Lookup*. The vehicle card shows a red **POLIS** badge, and the history row is tagged.
+
+If Cloudflare ever asks for a human check, a *"Police check needs a one-time verification"* prompt appears. Click **Verify…**, complete the check once in the window that opens, and the cookie is reused afterwards.
 
 ### Keyboard shortcuts
 
 | Shortcut | Action |
 |---|---|
 | ⌘R | Start or pause scanning |
+| ⌃⌘S | Show or hide the sidebar |
 | ⌥⌘V | Open the viewfinder |
 | ⌘, | Settings |
 
@@ -142,10 +156,10 @@ USB and other external cameras appear as **External**. Use *Refresh* in the came
 
 | Tab | What you can change |
 |---|---|
-| **Appearance** | Theme (Studio, Midnight, Paper, Nordic, Signal), Light/Dark/System, custom accent colour (picker or hex), typeface (standard, rounded, mono, serif), corner radius, compact layout, live preview |
+| **Appearance** | Theme (Noir, Studio, Midnight, Paper, Nordic, Signal), Light/Dark/System, custom accent colour (picker or hex), typeface (standard, rounded, mono, serif), corner radius, compact layout, live preview |
 | **Camera** | Camera, auto-switch to iPhone, resolution (720p/1080p/4K), mirror preview, plate boxes on preview |
 | **Recognition** | Engine (Automatic / OpenALPR / Vision), OpenALPR prefix, country/region (`eu`/`se`), frames analysed per second, analysis width, minimum confidence, frames needed to confirm, cooldown per plate, personalised plates, region of interest |
-| **Lookup** | MCP endpoint, auto lookup, sound, owner info, for-sale check, similar vehicles, cache time, history size, clear cache/history, reset |
+| **Lookup** | MCP endpoint, auto lookup, sound, **police alert** (on/off, border duration, sound), for-sale check, similar vehicles, cache time, history size, clear cache/history, reset |
 
 Settings are stored in `UserDefaults` (`PlateScout.preferences.v1`). History is stored in `~/Library/Application Support/PlateScout/history.json`.
 
@@ -173,8 +187,8 @@ PlateStabilizer ── N hits within 2 s, then a cooldown per plate
    ▼
 BiluppgifterService (MCP over Streamable HTTP)
    ├─ get_vehicle
-   ├─ get_vehicle_owner
    └─ search_vehicle_classifieds (regnr → is it for sale? / make → similar)
+PoliceChecker (hidden WebKit, public vehicle page → "Kan tillhöra Polisen"?)
    ▼
 SwiftUI quick view + history
 ```
@@ -221,6 +235,7 @@ The full guide is [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). The most c
 ## Privacy and legal
 
 - Video is processed **on your Mac**. Only the plate text is sent, to biluppgifter.se, when looking a vehicle up.
+- PlateScout never fetches or displays owner details. The police check reads a single public flag from the logged-out vehicle page.
 - Looking up vehicle and owner information falls under Swedish/EU privacy law (GDPR). Use the app for legitimate purposes only.
 - **OpenALPR is licensed under AGPL-3.0.** PlateScout loads it dynamically and doesn't include its code in this repository. If you ever distribute PlateScout together with OpenALPR, AGPL obligations apply.
 

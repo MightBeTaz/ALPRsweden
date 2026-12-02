@@ -3,14 +3,14 @@ import SwiftUI
 
 /// Design tokens for the whole app.
 ///
-/// To match a website, edit the `.studio` preset below (or add a new one):
-/// every view reads colours, radius and type from here and nowhere else.
-/// See docs/THEMING.md.
+/// Every view reads colours, radius, type and scale from here. To match a
+/// website, edit a preset below (see docs/THEMING.md).
 enum ThemePreset: String, CaseIterable, Identifiable, Codable {
-    case studio, midnight, paper, nordic, signal
+    case noir, studio, midnight, paper, nordic, signal
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .noir: return "Noir"
         case .studio: return "Studio"
         case .midnight: return "Midnight"
         case .paper: return "Paper"
@@ -22,6 +22,12 @@ enum ThemePreset: String, CaseIterable, Identifiable, Codable {
     /// (light, dark) hex pairs for each token.
     var palette: Palette {
         switch self {
+        case .noir:
+            // Dark-first: ink background, graphite glass surfaces, phosphor-mint accent.
+            return Palette(background: ("#F4F5F7", "#07080B"), surface: ("#FFFFFF", "#0F1116"),
+                           surfaceRaised: ("#ECEEF2", "#161922"), border: ("#DDE1E8", "#222633"),
+                           text: ("#0B0D12", "#E9ECF2"), textMuted: ("#646B7A", "#7D8597"),
+                           accent: ("#0E9F75", "#7CF3C3"), accentText: ("#FFFFFF", "#04140E"))
         case .studio:
             return Palette(background: ("#FAFAFA", "#0A0A0B"), surface: ("#FFFFFF", "#141416"),
                            surfaceRaised: ("#F4F4F5", "#1C1C1F"), border: ("#E4E4E7", "#27272A"),
@@ -68,17 +74,19 @@ struct Theme {
     var accentText: Color
     var success: Color = Color(nsColor: .systemGreen)
     var warning: Color = Color(nsColor: .systemOrange)
-    var danger: Color = Color(nsColor: .systemRed)
+    var danger: Color = Color(red: 1.0, green: 0.23, blue: 0.27)
     var radius: CGFloat
     var fontDesign: Font.Design
     var compact: Bool
+    /// UI scale (1 = default). The detail pane grows/shrinks this with the window.
+    var scale: CGFloat = 1
 
-    var spacing: CGFloat { compact ? 10 : 16 }
-    var padding: CGFloat { compact ? 12 : 20 }
+    var spacing: CGFloat { (compact ? 10 : 16) * scale }
+    var padding: CGFloat { (compact ? 12 : 20) * scale }
     var smallRadius: CGFloat { max(4, radius * 0.6) }
 
     static func make(from prefs: Preferences) -> Theme {
-        let preset = ThemePreset(rawValue: prefs.themePreset) ?? .studio
+        let preset = ThemePreset(rawValue: prefs.themePreset) ?? .noir
         let p = preset.palette
         var accent = Color.dynamic(p.accent)
         var accentText = Color.dynamic(p.accentText)
@@ -103,9 +111,16 @@ struct Theme {
 
     static let fallback = Theme.make(from: Preferences())
 
+    func scaled(_ s: CGFloat) -> Theme { var t = self; t.scale = s; return t }
+
     // Type scale
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: compact ? size * 0.92 : size, weight: weight, design: fontDesign)
+        .system(size: size * scale * (compact ? 0.92 : 1), weight: weight, design: fontDesign)
+    }
+
+    /// Monospaced type for labels, ASCII art and data.
+    func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size * scale * (compact ? 0.92 : 1), weight: weight, design: .monospaced)
     }
 }
 
@@ -161,17 +176,52 @@ extension NSColor {
     }
 }
 
+// MARK: - Backdrop
+
+/// Static artwork behind the UI: a faint accent glow and a dot grid.
+/// Drawn by Canvas only when the size changes, so it costs nothing per frame.
+struct Backdrop: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(theme.background))
+            let glow = Gradient(colors: [theme.accent.opacity(0.10), theme.accent.opacity(0)])
+            ctx.fill(Path(CGRect(origin: .zero, size: size)),
+                     with: .radialGradient(glow, center: CGPoint(x: size.width * 0.85, y: -40),
+                                           startRadius: 0, endRadius: max(size.width, size.height) * 0.7))
+            let step: CGFloat = 22
+            var dots = Path()
+            var y: CGFloat = step / 2
+            while y < size.height {
+                var x: CGFloat = step / 2
+                while x < size.width {
+                    dots.addRect(CGRect(x: x, y: y, width: 1, height: 1))
+                    x += step
+                }
+                y += step
+            }
+            ctx.fill(dots, with: .color(theme.text.opacity(0.06)))
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Reusable styles
 
+/// Glass-like card: translucent surface, hairline border with a soft top highlight.
 struct CardModifier: ViewModifier {
     @Environment(\.theme) private var theme
     var raised = false
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius, style: .continuous)
         content
             .padding(theme.padding)
-            .background(raised ? theme.surfaceRaised : theme.surface,
-                        in: RoundedRectangle(cornerRadius: theme.radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).strokeBorder(theme.border))
+            .background((raised ? theme.surfaceRaised : theme.surface).opacity(0.86), in: shape)
+            .overlay(shape.strokeBorder(theme.border))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [theme.text.opacity(0.08), .clear],
+                                                       startPoint: .top, endPoint: .center)))
     }
 }
 

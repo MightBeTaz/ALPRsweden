@@ -2,29 +2,38 @@ import AppKit
 import SwiftUI
 import PlateScoutCore
 
-/// The main "quick view" of the current vehicle.
+/// The main "quick view" of the current vehicle. Content scales with the pane.
 struct DetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: theme.spacing) {
-                if model.isLookingUp, let plate = model.lookingUpPlate {
-                    LoadingCard(plate: plate)
-                } else if let report = model.current {
-                    VehicleReportView(report: report)
-                } else {
-                    EmptyStateView()
+        GeometryReader { geo in
+            // 1.0 at ~820 pt wide, shrinking to 0.8 in small windows, growing to 1.5 on big screens.
+            let s = min(max(geo.size.width / 820, 0.8), 1.5)
+            let scaled = theme.scaled(s)
+            ScrollView {
+                VStack(alignment: .leading, spacing: scaled.spacing) {
+                    if model.isLookingUp, let plate = model.lookingUpPlate {
+                        LoadingCard(plate: plate)
+                            .transition(.opacity)
+                    } else if let report = model.current {
+                        VehicleReportView(report: report)
+                            .id(report.plate)
+                            .transition(.opacity.combined(with: .offset(y: 10)))
+                    } else {
+                        EmptyStateView()
+                            .frame(minHeight: max(0, geo.size.height - scaled.padding * 3))
+                    }
                 }
+                .padding(scaled.padding * 1.5)
+                .frame(maxWidth: 980 * s, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding(theme.padding * 1.5)
-            .frame(maxWidth: 900, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .environment(\.theme, scaled)
         }
-        .background(theme.background)
-        .animation(.easeOut(duration: 0.2), value: model.current?.plate)
-        .animation(.easeOut(duration: 0.2), value: model.isLookingUp)
+        .animation(.easeOut(duration: 0.22), value: model.current?.plate)
+        .animation(.easeOut(duration: 0.22), value: model.isLookingUp)
     }
 }
 
@@ -33,22 +42,30 @@ struct EmptyStateView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: 18) {
-            PlateBadge(plate: "ABC12D", size: .large)
-                .opacity(0.18)
-            Text("Point a camera at a licence plate")
-                .font(theme.font(22, .semibold))
+        VStack(spacing: 18 * theme.scale) {
+            ZStack {
+                Text(ASCII.car)
+                    .font(theme.mono(13))
+                    .foregroundStyle(theme.textMuted.opacity(0.7))
+                    .fixedSize()
+                    .padding(.vertical, 6)
+                if model.camera.isRunning { ScanLine(color: theme.accent) }
+            }
+            .fixedSize()
+
+            Text("point a camera at a plate_")
+                .font(theme.mono(16, .semibold))
                 .foregroundStyle(theme.text)
-            Text("Vehicle details from biluppgifter.se appear here as soon as a plate is recognised. You can also type a plate in the sidebar.")
-                .font(theme.font(14))
+            Text("Vehicle details from biluppgifter.se appear here the moment a plate is recognised. You can also type one in the sidebar.")
+                .font(theme.font(13))
                 .foregroundStyle(theme.textMuted)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 440)
+                .frame(maxWidth: 420 * theme.scale)
             if case .unavailable(let why) = model.engineStatus {
                 Text(why).font(theme.font(12)).foregroundStyle(theme.danger).multilineTextAlignment(.center)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -56,12 +73,13 @@ struct LoadingCard: View {
     let plate: String
     @Environment(\.theme) private var theme
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16 * theme.scale) {
             PlateBadge(plate: plate, size: .large)
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                Text("Looking up on biluppgifter.se…").font(theme.font(14)).foregroundStyle(theme.textMuted)
+            HStack(spacing: 8) {
+                AsciiSpinner().foregroundStyle(theme.accent)
+                Text("querying biluppgifter.se").foregroundStyle(theme.textMuted)
             }
+            .font(theme.mono(13))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -73,96 +91,122 @@ struct VehicleReportView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
-    private let columns = [GridItem(.adaptive(minimum: 170), spacing: 12)]
+    private var police: Bool { model.policeStatus[report.plate] == true }
+    private var checkingPolice: Bool { model.police.checking == report.plate }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing) {
             header
 
             if report.isFound {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                    if let y = report.vehicle?.modelYear { InfoTile(title: "Model year", value: String(y), symbol: "calendar") }
-                    if let t = report.vehicle?.type { InfoTile(title: "Type", value: t, symbol: "car.side") }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160 * theme.scale), spacing: 12 * theme.scale)],
+                          alignment: .leading, spacing: 12 * theme.scale) {
+                    if let y = report.vehicle?.modelYear { InfoTile(title: "model year", value: String(y), symbol: "calendar") }
+                    if let t = report.vehicle?.type { InfoTile(title: "type", value: t, symbol: "car.side") }
                     if let c = report.vehicle?.color {
-                        InfoTile(title: "Colour", value: c.capitalized, symbol: "paintpalette", swatch: SwedishColor.color(for: c))
+                        InfoTile(title: "colour", value: c.capitalized, symbol: "paintpalette", swatch: SwedishColor.color(for: c))
                     }
-                    if let f = report.vehicle?.fuel { InfoTile(title: "Fuel", value: f, symbol: SwedishColor.fuelSymbol(f)) }
-                    if let o = report.owner {
-                        if let type = o.ownerType { InfoTile(title: "Owner", value: type, symbol: "person.crop.circle") }
-                        if let city = o.city { InfoTile(title: "Location", value: city, symbol: "mappin.and.ellipse") }
-                        if let since = o.ownedSinceDate {
-                            InfoTile(title: "Owned since", value: since.formatted(date: .abbreviated, time: .omitted),
-                                     detail: ownedFor(since), symbol: "clock")
-                        }
-                        if o.protected == true { InfoTile(title: "Owner data", value: "Protected", symbol: "lock.shield") }
-                    }
+                    if let f = report.vehicle?.fuel { InfoTile(title: "fuel", value: f, symbol: SwedishColor.fuelSymbol(f)) }
                     if model.preferences.prefs.includeListing {
-                        InfoTile(title: "Market", value: report.isForSale ? "For sale" : "Not listed",
+                        InfoTile(title: "market", value: report.isForSale ? "For sale" : "Not listed",
                                  symbol: "tag", highlight: report.isForSale)
+                    }
+                    if model.preferences.prefs.policeAlerts {
+                        InfoTile(title: "police", value: policeText, symbol: "light.beacon.max",
+                                 highlight: police, highlightColor: theme.danger)
                     }
                 }
 
-                if let ad = report.listing?.ads.first { ListingCard(ad: ad, title: "Listed for sale") }
-
+                if let ad = report.listing?.ads.first { ListingCard(ad: ad, title: "listed for sale") }
                 if let similar = report.similar, !similar.ads.isEmpty { SimilarMarketView(result: similar) }
             } else {
                 notFound
             }
 
-            actions
-
-            if !report.messages.isEmpty && report.isFound {
-                Text(report.messages.joined(separator: "\n"))
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.textMuted)
-            }
-
-            Text("Data from biluppgifter.se · fetched \(report.fetchedAt.formatted(date: .omitted, time: .shortened)). Owner names are only shown on biluppgifter.se after BankID login.")
-                .font(theme.font(11))
+            Text("// data: biluppgifter.se · \(report.fetchedAt.formatted(date: .omitted, time: .shortened))")
+                .font(theme.mono(10))
                 .foregroundStyle(theme.textMuted)
         }
     }
 
+    private var policeText: String {
+        switch model.policeStatus[report.plate] {
+        case .some(true): return "Kan tillhöra Polisen"
+        case .some(false): return "No"
+        case .none: return checkingPolice ? "Checking…" : "Unknown"
+        }
+    }
+
     private var header: some View {
-        HStack(alignment: .center, spacing: theme.spacing * 1.25) {
-            VStack(alignment: .leading, spacing: 12) {
+        let info = VStack(alignment: .leading, spacing: 12 * theme.scale) {
+            HStack(spacing: 10) {
                 PlateBadge(plate: report.plate, size: .large)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(report.vehicle?.name ?? "Unknown vehicle")
-                        .font(theme.font(30, .bold))
-                        .foregroundStyle(theme.text)
-                        .textSelection(.enabled)
-                    Text(subtitle)
-                        .font(theme.font(15))
-                        .foregroundStyle(theme.textMuted)
+                if police {
+                    Text("POLIS")
+                        .font(theme.mono(13, .heavy))
+                        .tracking(2)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(theme.danger, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            Spacer(minLength: 0)
-            if let crop = model.currentCrop {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Image(decorative: crop, scale: 1)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxWidth: 220, maxHeight: 90)
-                        .clipShape(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous).strokeBorder(theme.border))
-                    Text("Camera capture").font(theme.font(11)).foregroundStyle(theme.textMuted)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(report.vehicle?.name ?? "Unknown vehicle")
+                    .font(theme.font(28, .bold))
+                    .foregroundStyle(theme.text)
+                    .textSelection(.enabled)
+                Text(subtitle)
+                    .font(theme.mono(13))
+                    .foregroundStyle(theme.textMuted)
             }
         }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: theme.spacing * 1.25) {
+                info
+                Spacer(minLength: 0)
+                cropView
+            }
+            VStack(alignment: .leading, spacing: theme.spacing) {
+                info
+                cropView
+            }
+        }
+        .animation(.spring(duration: 0.3), value: police)
         .card()
+        .overlay(alignment: .topTrailing) {
+            if police {
+                RoundedRectangle(cornerRadius: theme.radius, style: .continuous)
+                    .strokeBorder(theme.danger.opacity(0.8), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    @ViewBuilder private var cropView: some View {
+        if let crop = model.currentCrop {
+            VStack(alignment: .trailing, spacing: 6) {
+                Image(decorative: crop, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 220 * theme.scale, maxHeight: 90 * theme.scale)
+                    .clipShape(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous).strokeBorder(theme.border))
+                Text("camera capture").font(theme.mono(10)).foregroundStyle(theme.textMuted)
+            }
+        }
     }
 
     private var subtitle: String {
-        guard let v = report.vehicle else { return "No vehicle found for this plate" }
+        guard let v = report.vehicle else { return "no vehicle found for this plate" }
         return [v.modelYear.map(String.init), v.type, v.color, v.fuel].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var notFound: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("No vehicle found", systemImage: "questionmark.circle")
-                .font(theme.font(15, .semibold))
+            Text("? no vehicle found")
+                .font(theme.mono(14, .semibold))
                 .foregroundStyle(theme.text)
             Text(report.messages.first ?? "The plate may have been misread. Try again or type it in the sidebar.")
                 .font(theme.font(13))
@@ -171,72 +215,47 @@ struct VehicleReportView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(raised: true)
     }
-
-    private var actions: some View {
-        HStack(spacing: 10) {
-            if let url = report.pageURL {
-                Button { NSWorkspace.shared.open(url) } label: { Label("Open on biluppgifter.se", systemImage: "arrow.up.right.square") }
-                    .buttonStyle(AccentButtonStyle())
-            }
-            if let login = report.owner?.loginUrl.flatMap(URL.init(string:)) {
-                Button { NSWorkspace.shared.open(login) } label: { Label("Owner details (BankID)", systemImage: "person.badge.key") }
-                    .buttonStyle(QuietButtonStyle())
-            }
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(report.plate, forType: .string)
-            } label: { Label("Copy", systemImage: "doc.on.doc") }
-                .buttonStyle(QuietButtonStyle())
-            Button { model.rescan(report.plate) } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                .buttonStyle(QuietButtonStyle())
-        }
-    }
-
-    private func ownedFor(_ date: Date) -> String {
-        let comps = Calendar.current.dateComponents([.year, .month], from: date, to: Date())
-        if let y = comps.year, y > 0 { return "\(y) year\(y == 1 ? "" : "s")" }
-        if let m = comps.month, m > 0 { return "\(m) month\(m == 1 ? "" : "s")" }
-        return "Recently"
-    }
 }
 
 struct InfoTile: View {
     var title: String
     var value: String
-    var detail: String? = nil
     var symbol: String
     var swatch: Color? = nil
     var highlight = false
+    var highlightColor: Color? = nil
     @Environment(\.theme) private var theme
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: theme.smallRadius + 2, style: .continuous)
+        let hl = highlightColor ?? theme.accent
+        VStack(alignment: .leading, spacing: 8 * theme.scale) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                Text(title).textCase(.uppercase)
+                Image(systemName: symbol).font(.system(size: 10 * theme.scale, weight: .semibold))
+                Text(title)
             }
-            .font(theme.font(11, .semibold))
-            .foregroundStyle(theme.textMuted)
+            .font(theme.mono(10, .medium))
+            .foregroundStyle(highlight ? hl : theme.textMuted)
 
             HStack(spacing: 8) {
                 if let swatch {
-                    Circle().fill(swatch).frame(width: 14, height: 14)
+                    Circle().fill(swatch).frame(width: 12 * theme.scale, height: 12 * theme.scale)
                         .overlay(Circle().strokeBorder(theme.border))
                 }
                 Text(value)
-                    .font(theme.font(17, .semibold))
-                    .foregroundStyle(highlight ? theme.accent : theme.text)
+                    .font(theme.font(16, .semibold))
+                    .foregroundStyle(highlight ? hl : theme.text)
                     .lineLimit(2)
                     .textSelection(.enabled)
             }
-            if let detail {
-                Text(detail).font(theme.font(12)).foregroundStyle(theme.textMuted)
-            }
         }
-        .frame(maxWidth: .infinity, minHeight: theme.compact ? 64 : 78, alignment: .topLeading)
-        .padding(theme.compact ? 12 : 16)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.smallRadius + 2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: theme.smallRadius + 2, style: .continuous).strokeBorder(theme.border))
+        .frame(maxWidth: .infinity, minHeight: (theme.compact ? 58 : 70) * theme.scale, alignment: .topLeading)
+        .padding((theme.compact ? 12 : 14) * theme.scale)
+        .background((highlight ? hl.opacity(0.08) : theme.surface.opacity(0.86)), in: shape)
+        .overlay(shape.strokeBorder(highlight ? hl.opacity(0.5) : (hovering ? theme.textMuted.opacity(0.4) : theme.border)))
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
     }
 }
 
@@ -251,31 +270,24 @@ struct ListingCard: View {
                 if let img = phase.image { img.resizable().aspectRatio(contentMode: .fill) }
                 else { theme.surfaceRaised.overlay(Image(systemName: "car").foregroundStyle(theme.textMuted)) }
             }
-            .frame(width: 140, height: 94)
+            .frame(width: 130 * theme.scale, height: 86 * theme.scale)
             .clipShape(RoundedRectangle(cornerRadius: theme.smallRadius, style: .continuous))
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(title.uppercased()).font(theme.font(11, .semibold)).foregroundStyle(theme.accent)
-                Text(ad.title ?? "Ad").font(theme.font(15, .semibold)).foregroundStyle(theme.text).lineLimit(2)
+                Text("── \(title)").font(theme.mono(10, .semibold)).foregroundStyle(theme.accent)
+                Text(ad.title ?? "Ad").font(theme.font(14, .semibold)).foregroundStyle(theme.text).lineLimit(2)
                 Text([ad.price, ad.mileage, ad.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                    .font(theme.font(13)).foregroundStyle(theme.text)
+                    .font(theme.mono(12)).foregroundStyle(theme.text)
                 HStack(spacing: 8) {
-                    if let g = ad.grade {
-                        Text("Grade \(g, specifier: "%.1f")/10").font(theme.font(12, .medium))
-                    }
-                    if let level = ad.level {
-                        Text(level).font(theme.font(12, .medium)).foregroundStyle(toneColor(ad.levelTone))
-                    }
-                    if let seller = ad.seller { Text("· \(seller)\(ad.city.map { ", \($0)" } ?? "")").font(theme.font(12)) }
+                    if let g = ad.grade { Text("grade \(g, specifier: "%.1f")/10") }
+                    if let level = ad.level { Text(level).foregroundStyle(toneColor(ad.levelTone)) }
+                    if let seller = ad.seller { Text("· \(seller)\(ad.city.map { ", \($0)" } ?? "")") }
                 }
+                .font(theme.font(11))
                 .foregroundStyle(theme.textMuted)
                 .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let url = ad.url.flatMap(URL.init(string:)) {
-                Button { NSWorkspace.shared.open(url) } label: { Image(systemName: "arrow.up.right") }
-                    .buttonStyle(QuietButtonStyle())
-            }
         }
         .card()
     }
@@ -295,16 +307,13 @@ struct SimilarMarketView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Similar for sale").font(theme.font(13, .semibold)).foregroundStyle(theme.text)
-                Text("\(result.total)").font(theme.font(13)).foregroundStyle(theme.textMuted).monospacedDigit()
-                Spacer()
-                if let url = result.marketUrl.flatMap(URL.init(string:)) {
-                    Link("See all", destination: url).font(theme.font(12, .medium))
-                }
+            HStack(spacing: 6) {
+                Text("── similar for sale").font(theme.mono(11, .semibold)).foregroundStyle(theme.textMuted)
+                Rectangle().fill(theme.border).frame(height: 1)
+                Text("\(result.total)").font(theme.mono(11)).foregroundStyle(theme.textMuted)
             }
             ForEach(Array(result.ads.prefix(3).enumerated()), id: \.offset) { _, ad in
-                ListingCard(ad: ad, title: ad.level ?? "Ad")
+                ListingCard(ad: ad, title: ad.level ?? "ad")
             }
         }
     }
@@ -341,16 +350,16 @@ enum SwedishColor {
     }
 }
 
-/// A Swedish (EU-style) licence plate.
+/// A Swedish (EU-style) licence plate. Large plates follow the theme scale.
 struct PlateBadge: View {
     enum Size { case small, large }
     let plate: String
     var size: Size = .large
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        let h: CGFloat = size == .large ? 64 : 26
+        let h: CGFloat = size == .large ? 58 * theme.scale : 24
         HStack(spacing: 0) {
-            // EU band
             VStack(spacing: size == .large ? 4 : 1) {
                 EUStars().frame(width: h * 0.32, height: h * 0.32)
                 Text("S").font(.system(size: h * 0.26, weight: .bold)).foregroundStyle(.white)

@@ -57,6 +57,12 @@ OpenALPR wasn't found or failed to load. The log shows the reason. Common causes
 - **Stale data:** *Diagnostics › Clear Lookup Cache*, or *Refresh* on the vehicle card.
 - **Owner names:** never available through the API by design. Use *Owner details (BankID)* to open biluppgifter.se.
 
+## Police alert
+
+- **Never triggers:** check *Settings › Lookup › Police alert* is on. The Viewfinder *Log* shows `Police check for … failed: timed out` if biluppgifter.se didn't load within 15 s.
+- **"Needs a one-time verification":** Cloudflare wants a human check. Click *Verify…* and complete it once.
+- **Test it:** type a plate biluppgifter.se flags as police (its vehicle page says *Kan tillhöra Polisen*) into the sidebar.
+
 ## Resetting
 
 - Settings: *Settings › Lookup › Reset all settings*, or run:

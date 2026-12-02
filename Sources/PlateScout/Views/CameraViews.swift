@@ -131,7 +131,7 @@ struct LiveCameraCard: View {
                         .monospacedDigit()
                 }
             }
-            .font(theme.font(11, .medium))
+            .font(theme.mono(10, .medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(.black.opacity(0.45))

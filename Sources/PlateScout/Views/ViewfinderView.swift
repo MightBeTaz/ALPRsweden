@@ -62,7 +62,7 @@ struct ViewfinderView: View {
                 }
                 controls(store: store)
             }
-            .frame(minWidth: 560)
+            .frame(minWidth: 360)
 
             // Inspector
             VStack(alignment: .leading, spacing: 12) {
@@ -81,7 +81,7 @@ struct ViewfinderView: View {
                 }
             }
             .padding(16)
-            .frame(minWidth: 340, idealWidth: 400, maxWidth: 520)
+            .frame(minWidth: 280, idealWidth: 380, maxWidth: 520)
             .background(theme.background)
         }
         .onAppear { model.diagnosticsOpen = true }

@@ -197,8 +197,15 @@ private struct LookupSettings: View {
                 Toggle("Look up automatically when a plate is confirmed", isOn: $store.prefs.autoLookup)
                 Toggle("Play a sound on new plate", isOn: $store.prefs.playSound)
             }
+            Section("Police alert") {
+                Toggle("Alert when a vehicle may belong to the police", isOn: $store.prefs.policeAlerts)
+                Stepper("Keep the red border for \(Int(store.prefs.policeAlertSeconds)) s",
+                        value: $store.prefs.policeAlertSeconds, in: 5...120, step: 5)
+                Toggle("Alert sound", isOn: $store.prefs.policeSound)
+                Text("Uses biluppgifter.se's own “Kan tillhöra Polisen” flag, read from the public vehicle page (no login, no owner data). Works for marked and unmarked cars that biluppgifter.se flags.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Details to fetch") {
-                Toggle("Owner type & city", isOn: $store.prefs.includeOwner)
                 Toggle("Whether the vehicle is for sale", isOn: $store.prefs.includeListing)
                 Toggle("Similar vehicles for sale", isOn: $store.prefs.includeSimilar)
             }
@@ -211,7 +218,7 @@ private struct LookupSettings: View {
                 }
             }
             Section {
-                Text("biluppgifter.se never returns owner names or addresses through this API; those require BankID login on their website. Respect GDPR and only look up vehicles for legitimate purposes.")
+                Text("PlateScout never fetches or shows owner details. Respect GDPR and only look up vehicles for legitimate purposes.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Reset all settings", role: .destructive) { store.resetAll() }
             }

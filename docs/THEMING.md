@@ -7,7 +7,7 @@ Every colour, corner radius and typeface in the app comes from one file:
 
 *Settings › Appearance*:
 
-- **Theme preset:** Studio (neutral monochrome, the default), Midnight (blue), Paper (warm), Nordic (teal), Signal (yellow).
+- **Theme preset:** Noir (dark, phosphor-mint accent, the default), Studio (neutral monochrome), Midnight (blue), Paper (warm), Nordic (teal), Signal (yellow).
 - **Mode:** System, Light or Dark.
 - **Custom accent:** colour picker or hex, e.g. `#FF4F00`. Text on accent buttons switches between black and white automatically for contrast.
 - **Typeface:** Standard (SF Pro), Rounded, Monospaced or Serif.
@@ -28,7 +28,7 @@ Every colour, corner radius and typeface in the app comes from one file:
    }
    ```
 
-2. Put them in the `studio` case of `ThemePreset.palette` (each token is a `(light, dark)` pair):
+2. Put them in the `noir` case (the default) or `studio` case of `ThemePreset.palette` (each token is a `(light, dark)` pair):
 
    ```swift
    case .studio:

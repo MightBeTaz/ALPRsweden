@@ -15,6 +15,14 @@ struct ScanRecord: Identifiable, Codable, Hashable {
     var report: VehicleReport?
     /// PNG of the plate as the camera saw it (camera scans only).
     var cropPNG: Data?
+    /// biluppgifter.se's "Kan tillhöra Polisen" flag, once checked.
+    var police: Bool?
+}
+
+/// Active police-vehicle alert (drives the red border).
+struct PoliceAlert: Equatable {
+    var plate: String
+    var at: Date
 }
 
 enum EngineStatus: Equatable {
@@ -50,6 +58,7 @@ final class AppModel {
     let preferences: PreferencesStore
     let camera = CameraManager()
     let pipeline = RecognitionPipeline()
+    let police = PoliceChecker()
     @ObservationIgnored private var service: BiluppgifterService
     @ObservationIgnored private var serviceEndpoint: String
 
@@ -63,6 +72,11 @@ final class AppModel {
     var engineStatus: EngineStatus = .loading
     var lastError: String?
 
+    // Police alert
+    var policeAlert: PoliceAlert?
+    /// Police flag per plate (true/false once checked).
+    var policeStatus: [String: Bool] = [:]
+
     // Diagnostics
     var diagnostics = DiagnosticsState()
     var diagnosticsOpen = false { didSet { syncPipelineSettings() } }
@@ -70,6 +84,7 @@ final class AppModel {
     @ObservationIgnored private var processedTimes: [CFTimeInterval] = []
     @ObservationIgnored private var lookupTask: Task<Void, Never>?
     @ObservationIgnored private var reloadDebounce: Task<Void, Never>?
+    @ObservationIgnored private var alertClearTask: Task<Void, Never>?
 
     var prefs: Preferences { preferences.prefs }
     var theme: Theme { Theme.make(from: preferences.prefs) }
@@ -82,6 +97,7 @@ final class AppModel {
         service = BiluppgifterService(endpoint: URL(string: p.endpoint) ?? BiluppgifterService.defaultEndpoint,
                                       cacheTTL: p.cacheMinutes * 60)
         history = HistoryStore.load()
+        for rec in history { if let p = rec.police { policeStatus[rec.plate] = p } }
 
         camera.resolution = p.resolution
         camera.autoSwitchToContinuity = p.autoSwitchToContinuity
@@ -249,13 +265,18 @@ final class AppModel {
         let options = prefs.lookupOptions
         lookupTask = Task {
             let report = await service.lookup(plate: plate, options: options)
+            // Only real vehicles get a police check (misreads would just time out).
+            if report.isFound, self.prefs.policeAlerts { self.checkPolice(plate) }
             guard !Task.isCancelled else { return }
             self.current = report
             self.isLookingUp = false
             self.lookingUpPlate = nil
             if !report.messages.isEmpty { self.log("Lookup \(plate): \(report.messages.joined(separator: " | "))") }
-            self.record(ScanRecord(plate: plate, date: Date(), source: source, confidence: confidence,
-                                   report: report, cropPNG: crop.flatMap(Self.png)))
+            var rec = ScanRecord(plate: plate, date: Date(), source: source, confidence: confidence,
+                                 report: report, cropPNG: crop.flatMap(Self.png))
+            rec.report?.owner = nil
+            rec.police = self.policeStatus[plate]
+            self.record(rec)
         }
     }
 
@@ -278,7 +299,7 @@ final class AppModel {
         if let first = history.first, first.plate == rec.plate, rec.date.timeIntervalSince(first.date) < 300 {
             history[0] = ScanRecord(id: first.id, plate: rec.plate, date: rec.date, source: rec.source,
                                     confidence: rec.confidence ?? first.confidence, report: rec.report,
-                                    cropPNG: rec.cropPNG ?? first.cropPNG)
+                                    cropPNG: rec.cropPNG ?? first.cropPNG, police: rec.police ?? first.police)
         } else {
             history.insert(rec, at: 0)
         }
@@ -296,7 +317,51 @@ final class AppModel {
         HistoryStore.save(history)
     }
 
+    // MARK: Police alert
+
+    /// Reads biluppgifter.se's police flag for `plate` (runs alongside the lookup).
+    func checkPolice(_ plate: String) {
+        Task {
+            let outcome = await police.check(plate)
+            switch outcome {
+            case .police:
+                policeStatus[plate] = true
+                log("Police vehicle: \(plate) (biluppgifter.se: Kan tillhöra Polisen)")
+                raisePoliceAlert(plate)
+            case .notPolice:
+                policeStatus[plate] = false
+            case .verificationNeeded:
+                log("Police check for \(plate) needs a one-time verification on biluppgifter.se")
+            case .failed(let why):
+                log("Police check for \(plate) failed: \(why)")
+            }
+            if let flag = policeStatus[plate] {
+                for i in history.indices where history[i].plate == plate { history[i].police = flag }
+                HistoryStore.save(history)
+            }
+        }
+    }
+
+    private func raisePoliceAlert(_ plate: String) {
+        let isNew = policeAlert == nil
+        policeAlert = PoliceAlert(plate: plate, at: Date())
+        if isNew, prefs.policeSound { NSSound(named: "Sosumi")?.play() }
+        alertClearTask?.cancel()
+        let hold = prefs.policeAlertSeconds
+        alertClearTask = Task {
+            try? await Task.sleep(for: .seconds(hold))
+            guard !Task.isCancelled else { return }
+            policeAlert = nil
+        }
+    }
+
+    func dismissPoliceAlert() {
+        alertClearTask?.cancel()
+        policeAlert = nil
+    }
+
     func clearLookupCache() {
+        police.clearCache()
         let s = service
         Task { await s.clearCache() }
         log("Lookup cache cleared")
@@ -333,7 +398,10 @@ enum HistoryStore {
         guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([ScanRecord].self, from: data)) ?? []
+        var records = (try? decoder.decode([ScanRecord].self, from: data)) ?? []
+        // Owner data is no longer used; drop anything saved by older versions.
+        for i in records.indices { records[i].report?.owner = nil }
+        return records
     }
 
     static func save(_ records: [ScanRecord]) {
