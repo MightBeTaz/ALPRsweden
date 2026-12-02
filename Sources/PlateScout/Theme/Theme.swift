@@ -23,11 +23,12 @@ enum ThemePreset: String, CaseIterable, Identifiable, Codable {
     var palette: Palette {
         switch self {
         case .noir:
-            // Dark-first: ink background, graphite glass surfaces, phosphor-mint accent.
-            return Palette(background: ("#F4F5F7", "#07080B"), surface: ("#FFFFFF", "#0F1116"),
-                           surfaceRaised: ("#ECEEF2", "#161922"), border: ("#DDE1E8", "#222633"),
-                           text: ("#0B0D12", "#E9ECF2"), textMuted: ("#646B7A", "#7D8597"),
-                           accent: ("#0E9F75", "#7CF3C3"), accentText: ("#FFFFFF", "#04140E"))
+            // Editorial dark: pure black, hairline #2A2A2A rules, neutral greys.
+            // The accent always comes from the user's colour (Preferences.accentHex).
+            return Palette(background: ("#FFFFFF", "#000000"), surface: ("#FAFAFA", "#0A0A0A"),
+                           surfaceRaised: ("#F0F0F0", "#141414"), border: ("#E2E2E2", "#2A2A2A"),
+                           text: ("#000000", "#EDEDED"), textMuted: ("#5C5C5C", "#8A8A8A"),
+                           accent: ("#FF8A00", "#FF8A00"), accentText: ("#000000", "#000000"))
         case .studio:
             return Palette(background: ("#FAFAFA", "#0A0A0B"), surface: ("#FFFFFF", "#141416"),
                            surfaceRaised: ("#F4F4F5", "#1C1C1F"), border: ("#E4E4E7", "#27272A"),
@@ -88,12 +89,10 @@ struct Theme {
     static func make(from prefs: Preferences) -> Theme {
         let preset = ThemePreset(rawValue: prefs.themePreset) ?? .noir
         let p = preset.palette
-        var accent = Color.dynamic(p.accent)
-        var accentText = Color.dynamic(p.accentText)
-        if prefs.useCustomAccent, let custom = NSColor(hex: prefs.accentHex) {
-            accent = Color(nsColor: custom)
-            accentText = custom.prefersDarkText ? .black : .white
-        }
+        // One accent everywhere: the colour picked with the wheel in the top bar.
+        let custom = NSColor(hex: prefs.accentHex) ?? NSColor(hex: p.accent.dark)!
+        let accent = Color(nsColor: custom)
+        let accentText: Color = custom.prefersDarkText ? .black : .white
         let design: Font.Design = {
             switch prefs.fontStyle {
             case .standard: return .default
@@ -105,7 +104,7 @@ struct Theme {
         return Theme(background: .dynamic(p.background), surface: .dynamic(p.surface),
                      surfaceRaised: .dynamic(p.surfaceRaised), border: .dynamic(p.border),
                      text: .dynamic(p.text), textMuted: .dynamic(p.textMuted),
-                     accent: accent, accentText: accentText,
+                     accent: accent, accentText: accentText, success: accent,
                      radius: prefs.cornerRadius, fontDesign: design, compact: prefs.compact)
     }
 
@@ -116,6 +115,20 @@ struct Theme {
     // Type scale
     func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size * scale * (compact ? 0.92 : 1), weight: weight, design: fontDesign)
+    }
+
+    /// Oversized display type: tight tracking, heavy, the editorial headline.
+    func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+        .system(size: size * scale, weight: weight, design: fontDesign == .monospaced ? .monospaced : .default)
+    }
+
+    /// Letter-spacing for display type (≈ -0.04 em).
+    func tightTracking(_ size: CGFloat) -> CGFloat { -0.04 * size * scale }
+
+    /// Corner radius of the macOS window itself, so overlays can sit concentric to it.
+    static var windowCornerRadius: CGFloat {
+        if #available(macOS 26, *) { return 16 }
+        return 10
     }
 
     /// Monospaced type for labels, ASCII art and data.

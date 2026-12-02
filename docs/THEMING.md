@@ -7,9 +7,9 @@ Every colour, corner radius and typeface in the app comes from one file:
 
 *Settings › Appearance*:
 
-- **Theme preset:** Noir (dark, phosphor-mint accent, the default), Studio (neutral monochrome), Midnight (blue), Paper (warm), Nordic (teal), Signal (yellow).
+- **Theme preset:** Noir (editorial black with hairline rules, the default), Studio (neutral monochrome), Midnight (blue), Paper (warm), Nordic (teal), Signal (yellow).
 - **Mode:** System, Light or Dark.
-- **Custom accent:** colour picker or hex, e.g. `#FF4F00`. Text on accent buttons switches between black and white automatically for contrast.
+- **Accent colour:** the colour wheel in the top bar (or picker/hex in Settings), e.g. `#FF4F00`. It drives the wordmark, icons, highlights and background glow. Text on accent buttons switches between black and white automatically.
 - **Typeface:** Standard (SF Pro), Rounded, Monospaced or Serif.
 - **Corner radius:** 0–28 pt. Small elements use 60% of it.
 - **Compact layout:** less padding and slightly smaller type.

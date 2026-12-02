@@ -10,10 +10,8 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing) {
-            Text(ASCII.logo)
-                .font(theme.mono(12, .semibold))
-                .foregroundStyle(theme.accent)
-                .tracking(1.5)
+            Wordmark(live: model.camera.isRunning)
+                .padding(.bottom, 4)
 
             LiveCameraCard()
 
@@ -39,14 +37,8 @@ struct SidebarView: View {
                 .strokeBorder(manualFocused ? theme.accent.opacity(0.7) : theme.border))
             .animation(.easeOut(duration: 0.15), value: manualFocused)
 
-            HStack(spacing: 6) {
-                Text("── recent").font(theme.mono(11, .semibold)).foregroundStyle(theme.textMuted)
-                Rectangle().fill(theme.border).frame(height: 1)
-                Text("\(model.history.count)")
-                    .font(theme.mono(11, .medium))
-                    .foregroundStyle(theme.textMuted)
-            }
-            .padding(.top, 2)
+            SectionLabel(index: 1, title: "Recent", trailing: String(format: "%03d", model.history.count))
+                .padding(.top, 2)
 
             if model.history.isEmpty {
                 VStack(spacing: 6) {

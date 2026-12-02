@@ -47,12 +47,13 @@ struct NormalizedRect: Codable, Equatable {
 struct Preferences: Codable, Equatable {
     // Appearance
     /// Bumped when defaults change in a way old saved settings should adopt.
-    var prefsVersion: Int = 2
+    var prefsVersion: Int = 3
     var themePreset: String = ThemePreset.noir.rawValue
-    var accentHex: String = "#3B82F6"
-    var useCustomAccent: Bool = false
+    /// The one accent colour (logo, icons, highlights). Set from the colour wheel in the top bar.
+    var accentHex: String = "#FF8A00"
+    var showIntro: Bool = true
     var appearance: AppearanceMode = .dark
-    var cornerRadius: Double = 14
+    var cornerRadius: Double = 6
     var fontStyle: FontStyle = .standard
     var compact: Bool = false
     var showConfidence: Bool = true
@@ -102,7 +103,7 @@ struct Preferences: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func d<T: Decodable>(_ key: CodingKeys, _ current: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? current }
         themePreset = d(.themePreset, themePreset); accentHex = d(.accentHex, accentHex)
-        useCustomAccent = d(.useCustomAccent, useCustomAccent); appearance = d(.appearance, appearance)
+        showIntro = d(.showIntro, showIntro); appearance = d(.appearance, appearance)
         cornerRadius = d(.cornerRadius, cornerRadius); fontStyle = d(.fontStyle, fontStyle)
         compact = d(.compact, compact); showConfidence = d(.showConfidence, showConfidence)
         sidebarCollapsed = d(.sidebarCollapsed, sidebarCollapsed); sidebarWidth = d(.sidebarWidth, sidebarWidth)
@@ -125,7 +126,9 @@ struct Preferences: Codable, Equatable {
         // v1 -> v2: adopt the dark "Noir" look.
         let version = (try? c.decodeIfPresent(Int.self, forKey: .prefsVersion)) ?? 1
         if version < 2 { themePreset = ThemePreset.noir.rawValue; appearance = .dark }
-        prefsVersion = 2
+        // v3: accent is always the user's colour; reset the old unused default.
+        if version < 3 { accentHex = Preferences().accentHex; cornerRadius = Preferences().cornerRadius }
+        prefsVersion = 3
     }
 
     var lookupOptions: LookupOptions {
@@ -158,7 +161,7 @@ final class PreferencesStore {
 
     func resetAppearance() {
         let d = Preferences()
-        prefs.themePreset = d.themePreset; prefs.accentHex = d.accentHex; prefs.useCustomAccent = false
+        prefs.themePreset = d.themePreset; prefs.accentHex = d.accentHex
         prefs.appearance = d.appearance; prefs.cornerRadius = d.cornerRadius; prefs.fontStyle = d.fontStyle
         prefs.compact = d.compact
     }

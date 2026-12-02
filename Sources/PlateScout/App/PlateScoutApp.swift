@@ -13,7 +13,7 @@ struct PlateScoutApp: App {
                 .environment(model)
         }
         .defaultSize(width: 1200, height: 780)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        .windowStyle(.hiddenTitleBar)   // custom slim top bar (RootView.TopBar)
         .commands { ScannerCommands(model: model) }
 
         // Diagnostics: what OpenALPR actually sees.

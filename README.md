@@ -9,7 +9,7 @@ A native macOS app for Apple Silicon (M1–M5) that reads Swedish licence plates
 - **Police alert:** a red pulsing border around the window when biluppgifter.se flags the vehicle as *"Kan tillhöra Polisen"*. This covers marked **and unmarked** cars, without login or owner data (see [Police alert](#police-alert)).
 - **Any camera:** built-in FaceTime camera, USB/external webcams, and **iPhone Continuity Camera**. It switches to the iPhone automatically when the phone connects and falls back when it disconnects.
 - **Viewfinder (diagnostics):** shows the exact frame OpenALPR analysed, with detection boxes, the candidate list, confidence, timings, raw JSON and a log. Use it when a plate won't read.
-- **Dark, minimal UI:** the default *Noir* theme with ASCII details and light animations, a collapsible and resizable sidebar, and content that scales with the window. Five other themes, custom accent, radius, typeface and compact layout are in Settings.
+- **Bold, dark, editorial UI:** oversized type, numbered sections and hairline rules. A slim custom top bar holds a **colour wheel** that sets the app's single accent colour, and there's a live Stockholm clock. You also get a short launch intro, ASCII details, light animations, a collapsible and resizable sidebar, and a layout that adapts down to **phone-width windows** (the sidebar becomes a slide-over drawer).
 - **Smart de-duplication:** a plate must be read in several frames before it counts, and a parked car won't trigger a lookup on every frame.
 - **History:** recent scans with the camera's crop of each plate, saved locally. Times tick every second for the first minute, then in 5-second steps.
 
@@ -100,7 +100,8 @@ The Info.plist is embedded in the executable, so camera permission also works un
 └──────────────┴───────────────────────────────────────────────┘
 ```
 
-- **Toolbar:** sidebar toggle, status pill (live/paused and the engine), camera picker, Scan/Pause, **Diagnostics** menu, Settings.
+- **Top bar (32 pt, drag to move, double-click to zoom):** sidebar toggle, status pill, `SWE hh:mm` clock, camera picker, Scan/Pause, **colour wheel** (accent colour), **Diagnostics** menu, Settings.
+- **Phone-width windows (< 700 pt):** the sidebar turns into a slide-over drawer, the top bar shows icons only, and the vehicle view scales its type down.
 - **Sidebar:** live preview (double-click opens the viewfinder), a manual plate lookup field, and history (right-click a row to look it up again or remove it). Drag its edge to resize (double-click resets), or hide it with ⌃⌘S.
 - **Detail:** vehicle facts, for-sale status and the police flag. It scales with the window and stacks vertically when narrow.
 

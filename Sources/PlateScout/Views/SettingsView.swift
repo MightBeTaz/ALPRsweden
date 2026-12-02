@@ -31,13 +31,13 @@ private struct AppearanceSettings: View {
                     ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Custom accent colour", isOn: $store.prefs.useCustomAccent)
-                if store.prefs.useCustomAccent {
-                    ColorPicker("Accent", selection: Binding(
-                        get: { Color(nsColor: NSColor(hex: store.prefs.accentHex) ?? .systemBlue) },
-                        set: { store.prefs.accentHex = NSColor($0).hexString }), supportsOpacity: false)
-                    TextField("Hex", text: $store.prefs.accentHex)
-                }
+                ColorPicker("Accent colour", selection: Binding(
+                    get: { Color(nsColor: NSColor(hex: store.prefs.accentHex) ?? .systemOrange) },
+                    set: { store.prefs.accentHex = NSColor($0).hexString }), supportsOpacity: false)
+                TextField("Accent hex", text: $store.prefs.accentHex)
+                Text("Also available as the colour wheel in the top bar.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Play intro animation at launch", isOn: $store.prefs.showIntro)
             }
             Section {
                 Picker("Typeface", selection: $store.prefs.fontStyle) {
