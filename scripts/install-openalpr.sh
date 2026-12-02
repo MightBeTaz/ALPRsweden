@@ -27,12 +27,38 @@ OS="$(uname -s)"
 if [[ "$OS" == "Darwin" ]]; then
   [[ "$(uname -m)" == "arm64" ]] || say "Note: not running natively on Apple Silicon ($(uname -m)). Building for this machine's architecture."
   command -v brew >/dev/null || die "Homebrew is required. Install it from https://brew.sh and re-run."
-  say "Installing build dependencies with Homebrew (OpenCV is large, this can take a while)…"
-  brew install cmake pkgconf opencv tesseract leptonica
+  say "Installing build dependencies with Homebrew…"
+  brew install cmake pkgconf tesseract leptonica
+
+  # OpenCV: OpenALPR's plate detector (LBP cascade) detects noticeably fewer
+  # plates on OpenCV 5 than on OpenCV 4, so prefer Homebrew's opencv@4 (keg-only,
+  # installs side by side with opencv 5). Falls back to OpenCV 5 + patches once
+  # Homebrew disables opencv@4. Override with OPENCV=4 or OPENCV=5.
+  OPENCV="${OPENCV:-auto}"
+  CV_FORMULA=""
+  if [[ "$OPENCV" != "5" ]]; then
+    say "Installing opencv@4 (preferred for OpenALPR; large download, may take a while)…"
+    if HOMEBREW_NO_INSTALL_UPGRADE=1 brew install opencv@4; then
+      CV_FORMULA="opencv@4"
+    elif [[ "$OPENCV" == "4" ]]; then
+      die "opencv@4 could not be installed (OPENCV=4 was requested)."
+    else
+      say "opencv@4 is not available; falling back to OpenCV 5 (patched, lower detection rate)."
+    fi
+  fi
+  if [[ -z "$CV_FORMULA" ]]; then
+    brew install opencv
+    CV_FORMULA="opencv"
+  fi
+  CV_PREFIX="$(brew --prefix "$CV_FORMULA")"
+  CV_DIR="${OPENCV_DIR:-$(ls -d "$CV_PREFIX"/lib/cmake/opencv* 2>/dev/null | head -1)}"
+  [[ -n "$CV_DIR" ]] || die "Could not find OpenCVConfig.cmake under $CV_PREFIX/lib/cmake"
+  say "Using OpenCV from $CV_DIR"
+
   BREW="$(brew --prefix)"
   EXTRA_CMAKE=(
-    -DCMAKE_PREFIX_PATH="$BREW"
-    -DOpenCV_DIR="$(brew --prefix opencv)/lib/cmake/opencv4"
+    -DCMAKE_PREFIX_PATH="$CV_PREFIX;$BREW"
+    -DOpenCV_DIR="$CV_DIR"
     -DCMAKE_OSX_ARCHITECTURES="$(uname -m)"
     -DCMAKE_MACOSX_RPATH=ON
     -DCMAKE_INSTALL_NAME_DIR="$PREFIX/lib"
@@ -42,6 +68,9 @@ if [[ "$OS" == "Darwin" ]]; then
 elif [[ "$OS" == "Linux" ]]; then
   say "Linux detected (for development/tests). Expecting: cmake pkg-config libopencv-dev libtesseract-dev libleptonica-dev libcurl4-openssl-dev"
   EXTRA_CMAKE=(-DCMAKE_INSTALL_RPATH="$PREFIX/lib")
+  if [[ -n "${OPENCV_DIR:-}" ]]; then
+    EXTRA_CMAKE+=(-DOpenCV_DIR="$OPENCV_DIR" -DCMAKE_INSTALL_RPATH="$PREFIX/lib;$(cd "$OPENCV_DIR/../.." && pwd)")
+  fi
 else
   die "Unsupported OS: $OS"
 fi

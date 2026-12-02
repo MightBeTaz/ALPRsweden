@@ -14,9 +14,11 @@ OpenALPR wasn't found or failed to load. The log shows the reason. Common causes
 
 **`make openalpr` fails.**
 
+- `no type named 'CascadeClassifier' in namespace 'cv'`: you're on an older copy of the script that didn't support OpenCV 5. Pull the latest version and re-run `make openalpr`.
 - `Could not find a package configuration file provided by "OpenCV"`: run `brew reinstall opencv`, then retry.
 - `Package 'tesseract' not found`: run `brew install pkgconf tesseract leptonica`.
 - `Compatibility with CMake < 3.5 has been removed`: the script already passes `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Make sure you're on the latest script, or `brew upgrade cmake`.
+- To force an OpenCV version: `OPENCV=4 make openalpr` or `OPENCV=5 make openalpr`. OpenCV 4 gives better detection.
 - Build output and sources are in `~/.platescout/build/openalpr`. You can delete that folder to start from scratch.
 
 **Check OpenALPR by hand:**

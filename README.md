@@ -185,12 +185,13 @@ More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 OpenALPR's last release predates Apple Silicon, Tesseract 5 and the 2019 Swedish plate format. `scripts/install-openalpr.sh` makes it work on modern macOS:
 
-1. `brew install cmake pkgconf opencv tesseract leptonica`
+1. `brew install cmake pkgconf tesseract leptonica` plus **`opencv@4`** (keg-only, sits next to Homebrew's OpenCV 5). OpenALPR's plate detector finds noticeably fewer plates on OpenCV 5 (38/40 vs 25/40 on our synthetic benchmark), so OpenCV 4 is preferred. If `opencv@4` is unavailable (Homebrew plans to disable it in July 2027), the script falls back to OpenCV 5. Force either with `OPENCV=4` or `OPENCV=5`.
 2. Clones OpenALPR at a pinned commit (`736ab0e`).
 3. Applies `scripts/openalpr/patch-openalpr.sh`:
    - replaces the broken `FindTesseract.cmake`, which looked for headers Tesseract 4/5 no longer ship, with a pkg-config version;
    - builds as C++17, which Tesseract 5 headers need;
-   - adds the **2019 Swedish format `ABC12D`** to `eu.patterns`. Without this, OpenALPR "corrects" `ABC12D` into `ABC120`.
+   - adds the **2019 Swedish format `ABC12D`** to `eu.patterns`. Without this, OpenALPR "corrects" `ABC12D` into `ABC120`;
+   - OpenCV 5 support: uses `CascadeClassifier` from the contrib module `xobjdetect`, drops a removed C-API header, replaces the mixed-type `Mat_` comma initializers, and builds raw-pixel images directly (all guarded so OpenCV 4 still builds).
 4. Builds native arm64 and installs to `~/.platescout/openalpr` (`lib/`, `etc/openalpr/openalpr.conf`, `share/openalpr/runtime_data`).
 5. Runs a smoke test on `scripts/assets/sample-ABC12D.jpg`.
 
