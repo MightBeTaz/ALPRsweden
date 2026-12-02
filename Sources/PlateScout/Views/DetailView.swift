@@ -70,29 +70,37 @@ struct EmptyStateView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22 * theme.scale) {
-            ZStack(alignment: .leading) {
-                Text(ASCII.car)
-                    .font(theme.mono(13))
-                    .foregroundStyle(theme.textMuted.opacity(0.6))
-                    .fixedSize()
-                    .padding(.vertical, 6)
-                if model.camera.isRunning { ScanLine(color: theme.accent) }
+        ViewThatFits(in: .horizontal) {
+            // Wide: headline left, framed car right.
+            HStack(alignment: .center, spacing: 48 * theme.scale) {
+                headline
+                Spacer(minLength: 0)
+                CarViewfinder(live: model.camera.isRunning)
             }
-            .fixedSize()
+            // Narrow: stacked, car first.
+            VStack(alignment: .leading, spacing: 28 * theme.scale) {
+                CarViewfinder(live: model.camera.isRunning)
+                headline
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
 
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 22 * theme.scale) {
             Text("Point a camera\nat a plate.")
                 .font(theme.display(64, .bold))
                 .tracking(theme.tightTracking(64))
                 .lineSpacing(-8 * theme.scale)
                 .foregroundStyle(theme.text)
                 .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .top, spacing: 16) {
                 Text("[00]").foregroundStyle(theme.accent)
                 Text("Vehicle details from biluppgifter.se appear here the moment a plate is recognised. You can also type one in the sidebar.")
                     .foregroundStyle(theme.textMuted)
-                    .frame(maxWidth: 460 * theme.scale, alignment: .leading)
+                    .frame(maxWidth: 420 * theme.scale, alignment: .leading)
             }
             .font(theme.mono(12))
 
@@ -100,7 +108,77 @@ struct EmptyStateView: View {
                 Text(why).font(theme.mono(11)).foregroundStyle(theme.danger)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// The ASCII car inside a viewfinder: accent corner brackets, a sweeping scan
+/// line, accent-tinted plate characters and an "awaiting plate" caption.
+struct CarViewfinder: View {
+    var live: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12 * theme.scale) {
+            ZStack {
+                carText
+                    .font(theme.mono(12))
+                    .fixedSize()
+                    .padding(.horizontal, 26 * theme.scale)
+                    .padding(.vertical, 22 * theme.scale)
+                    .overlay { CornerBrackets(color: theme.accent, length: 16 * theme.scale) }
+                if live { ScanLine(color: theme.accent).padding(.vertical, 10 * theme.scale) }
+            }
+            .fixedSize()
+
+            HStack(spacing: 8) {
+                Text(live ? "[SCAN]" : "[IDLE]").foregroundStyle(live ? theme.accent : theme.textMuted)
+                Text("AWAITING PLATE").foregroundStyle(theme.textMuted)
+                if live { BlinkingCursor(color: theme.accent) }
+            }
+            .font(theme.mono(11, .medium))
+            .padding(.leading, 4)
+        }
+    }
+
+    /// Muted car with the plate characters tinted in the accent colour.
+    private var carText: Text {
+        let car = ASCII.car
+        guard let r = car.range(of: "ABC 12D") else {
+            return Text(car).foregroundColor(theme.textMuted.opacity(0.75))
+        }
+        return Text(car[..<r.lowerBound]).foregroundColor(theme.textMuted.opacity(0.75))
+            + Text(car[r]).foregroundColor(theme.accent)
+            + Text(car[r.upperBound...]).foregroundColor(theme.textMuted.opacity(0.75))
+    }
+}
+
+/// Four L-shaped corners, like a camera viewfinder.
+struct CornerBrackets: View {
+    var color: Color
+    var length: CGFloat
+    var body: some View {
+        Canvas { ctx, size in
+            var p = Path()
+            let l = length, w = size.width, h = size.height
+            p.move(to: CGPoint(x: 0, y: l)); p.addLine(to: .zero); p.addLine(to: CGPoint(x: l, y: 0))
+            p.move(to: CGPoint(x: w - l, y: 0)); p.addLine(to: CGPoint(x: w, y: 0)); p.addLine(to: CGPoint(x: w, y: l))
+            p.move(to: CGPoint(x: w, y: h - l)); p.addLine(to: CGPoint(x: w, y: h)); p.addLine(to: CGPoint(x: w - l, y: h))
+            p.move(to: CGPoint(x: l, y: h)); p.addLine(to: CGPoint(x: 0, y: h)); p.addLine(to: CGPoint(x: 0, y: h - l))
+            ctx.stroke(p, with: .color(color), lineWidth: 1.5)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// A block cursor that blinks once a second.
+struct BlinkingCursor: View {
+    var color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+            let on = reduceMotion || Int(ctx.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
+            Text("█").foregroundStyle(color).opacity(on ? 1 : 0)
+        }
     }
 }
 

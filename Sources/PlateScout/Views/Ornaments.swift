@@ -4,11 +4,19 @@ import SwiftUI
 // All animations are cheap (opacity/offset only) and stop under Reduce Motion.
 
 enum ASCII {
+    /// Front view with a Swedish plate (49 columns, symmetric).
     static let car = #"""
-            ________________
-       ____/   |   ||   |   \____
-      /  _     |   ||   |     _  \=
-     '--(_)---------------------(_)-'
+              _____________________________
+            ,'                             `.
+           /  ,'                         `.  \
+          /  /                             \  \
+    _____/__/_______________________________\__\_____
+    /                                               \
+    |   .--.       ___________________       .--.   |
+    |  ( () )     |    [S]  ABC 12D   |     ( () )  |
+    |   '--'      |___________________|      '--'   |
+    \_______________________________________________/
+     |_____|                                 |_____|
     """#
 
     static let logo = "▞▚ PLATESCOUT"
