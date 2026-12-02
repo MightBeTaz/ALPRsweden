@@ -96,9 +96,7 @@ final class PoliceChecker: NSObject {
             if state.onVehicle && state.ready {
                 needsVerification = false
                 let facts = VehiclePageFacts(police: state.police, reportedStolen: state.stolen,
-                                             status: state.status, body: state.body, gearbox: state.gearbox,
-                                             drive: state.drive, horsepower: state.hp, mileage: state.mileage,
-                                             soldInSweden: state.swedishSold)
+                                             status: state.status)
                 cache[plate] = (facts, Date())
                 return .facts(facts)
             }
@@ -109,11 +107,10 @@ final class PoliceChecker: NSObject {
 
     private struct Probe: Decodable {
         var challenge: Bool; var onVehicle: Bool; var police: Bool; var stolen: Bool; var ready: Bool
-        var status: String?; var body: String?; var gearbox: String?; var drive: String?
-        var hp: String?; var mileage: String?; var swedishSold: String?
+        var status: String?
     }
 
-    /// Reads the police/stolen flags and a few public spec values from the page.
+    /// Reads only the status items from the page: police flag, stolen notice, road-use status.
     /// Owner sections are never read; nothing else leaves the web view.
     private func probe(_ plate: String) async -> Probe? {
         let p = plate.lowercased()
@@ -129,19 +126,21 @@ final class PoliceChecker: NSObject {
           const police = /kan tillhöra polisen/i.test(body) || /ägare ser ut att vara polismyndigheten/i.test(body);
           // Only explicit theft wording; generic "is it stolen?" marketing text must not match.
           const stolen = /anmäld(?: som)? stulen|anmält(?: som)? stulet|stöldanmäld|fordonet är efterlyst|efterlyst fordon|rapporterad(?: som)? stulen/i.test(body);
-          // Spec grid: a label line followed by its value ("Status" / "I trafik"). First match wins.
+          // Road-use status from the spec grid. The page's DOM order of label and value isn't
+          // reliable, so the value is only accepted from a line next to the label (before or after)
+          // that looks like a status. Anything else is left empty rather than shown wrong.
           const lines = body.split('\\n').map(s => s.trim()).filter(s => s.length > 0);
-          const after = (label) => {
+          const pick = (label, valid) => {
             for (let i = 0; i < lines.length; i++) {
-              const l = lines[i].toLowerCase();
-              if (l === label && i + 1 < lines.length) return lines[i + 1].slice(0, 60);
-              if (l.startsWith(label + '\\t') || l.startsWith(label + ':')) return lines[i].slice(label.length + 1).trim().slice(0, 60);
+              if (lines[i].toLowerCase() !== label) continue;
+              for (const j of [i - 1, i + 1]) {
+                if (j >= 0 && j < lines.length && valid.test(lines[j])) return lines[j].slice(0, 60);
+              }
             }
             return null;
           };
           return JSON.stringify({challenge, onVehicle, police, stolen, ready: document.readyState === 'complete',
-            status: after('status'), body: after('kaross'), gearbox: after('växellåda'), drive: after('drivning'),
-            hp: after('hästkrafter'), mileage: after('mätarställning'), swedishSold: after('svensksåld')});
+            status: pick('status', /^(i trafik|avställd|avregistrerad|påställd|avförd|skrotad)/i)});
         })()
         """
         guard let json = try? await webView.evaluateJavaScript(js) as? String,

@@ -145,16 +145,10 @@ struct VehicleReportView: View {
                     SectionLabel(index: 1, title: "Vehicle").padding(.bottom, 6)
                     if let y = report.vehicle?.modelYear { SpecRow(label: "Model year", value: String(y)) }
                     if let t = report.vehicle?.type { SpecRow(label: "Type", value: SwedishTerms.vehicleType(t)) }
-                    if let b = facts?.body { SpecRow(label: "Body", value: SwedishTerms.body(b)) }
                     if let c = report.vehicle?.color {
                         SpecRow(label: "Colour", value: SwedishTerms.colour(c), swatch: SwedishColor.color(for: c))
                     }
                     if let f = report.vehicle?.fuel { SpecRow(label: "Fuel", value: SwedishTerms.fuel(f)) }
-                    if let g = facts?.gearbox { SpecRow(label: "Gearbox", value: SwedishTerms.gearbox(g)) }
-                    if let d = facts?.drive { SpecRow(label: "Drive", value: SwedishTerms.drive(d)) }
-                    if let hp = facts?.horsepower { SpecRow(label: "Power", value: SwedishTerms.horsepower(hp)) }
-                    if let m = facts?.mileage { SpecRow(label: "Mileage", value: SwedishTerms.mileage(m)) }
-                    if let sw = facts?.soldInSweden { SpecRow(label: "Sold new in Sweden", value: SwedishTerms.yesNo(sw)) }
                 }
 
                 VStack(alignment: .leading, spacing: 0) {

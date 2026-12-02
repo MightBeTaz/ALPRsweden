@@ -5,7 +5,7 @@
 A native macOS app for Apple Silicon (M1–M5) that reads Swedish licence plates in real time with **OpenALPR** and looks them up through the **biluppgifter.se MCP server** (`https://biluppgifter.se/mcp/`). Results show up in a clean "quick view" card.
 
 - **Real-time recognition:** OpenALPR (native arm64 build), with Apple Vision as a fallback when OpenALPR isn't installed.
-- **Instant lookup:** make/model, year, type, colour and fuel from the MCP API. The public vehicle page adds **road status** (registered for road use or off the road), a **stolen** check, plus body, gearbox, drive, power, mileage and whether it was sold new in Sweden. Everything is shown in English. **No owner details are ever fetched or shown.**
+- **Instant lookup:** make/model, year, type, colour and fuel from the MCP API. The public vehicle page adds the status items, which appear a moment later: **road use** (registered or off the road), **stolen** and **police**. Everything is shown in English. **No owner details are ever fetched or shown.**
 - **Police alert:** a red pulsing border around the window when biluppgifter.se flags the vehicle as *"Kan tillhöra Polisen"*. This covers marked **and unmarked** cars, without login or owner data (see [Police alert](#police-alert)).
 - **Any camera:** built-in FaceTime camera, USB/external webcams, and **iPhone Continuity Camera**. It switches to the iPhone automatically when the phone connects and falls back when it disconnects.
 - **Viewfinder (diagnostics):** shows the exact frame OpenALPR analysed, with detection boxes, the candidate list, confidence, timings, raw JSON and a log. Use it when a plate won't read.
@@ -93,7 +93,7 @@ The Info.plist is embedded in the executable, so camera permission also works un
 │ > look up…   │  2022 — PASSENGER CAR — BLACK — DIESEL        │
 │              │  [01] VEHICLE ─────────────────────────────── │
 │ [01] RECENT  │  MODEL YEAR                             2022  │
-│ ABC 12D 5s   │  GEARBOX                           Automatic  │
+│ ABC 12D 5s   │  FUEL                                 Diesel  │
 │ KLM 234 1m05s│  [02] STATUS ──────────────────────────────── │
 │              │  ROAD USE            Registered for road use  │
 │              │  STOLEN          No report on biluppgifter.se │
@@ -110,7 +110,7 @@ The Info.plist is embedded in the executable, so camera permission also works un
 biluppgifter.se shows *"Kan tillhöra Polisen — Nuvarande ägare ser ut att vara Polismyndigheten"* on vehicles it believes belong to the police, marked or unmarked. Its MCP API doesn't expose that flag, so for each **confirmed** plate PlateScout:
 
 1. opens the **public, logged-out** vehicle page in a hidden WebKit view (images, fonts, media and third-party scripts are blocked, so it's quick),
-2. reads the police banner, the road-use status, any explicit "reported stolen" notice and a few spec values (body, gearbox, drive, power, mileage, sold in Sweden), never the owner section,
+2. reads only the status items: the police banner, the road-use status and any explicit "reported stolen" notice, never the owner section,
 3. caches the answer for 24 hours.
 
 When the banner is present, the window gets a pulsing red border and a `[!] P O L I S [!]` banner (with an optional sound) for 20 s, adjustable in *Settings › Lookup*. The vehicle card shows a red **POLIS** badge, and the history row is tagged.
@@ -188,7 +188,7 @@ PlateStabilizer ── N hits within 2 s, then a cooldown per plate
    ▼
 BiluppgifterService (MCP over Streamable HTTP)
    └─ get_vehicle
-PoliceChecker (hidden WebKit, public vehicle page → police flag, road status, stolen, specs)
+PoliceChecker (hidden WebKit, public vehicle page → police flag, road status, stolen)
    ▼
 SwiftUI quick view + history
 ```

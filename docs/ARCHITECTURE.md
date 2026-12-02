@@ -31,7 +31,7 @@ The core builds on Linux, so CI can run the real OpenALPR integration test there
 - Tools used, run in parallel:
   - `get_vehicle {regnrOrVin}` → `VehicleInfo` (name, modelYear, type, color, fuel, url)
   - The app only calls `get_vehicle` now. Owner and market tools are supported by the core library but disabled (privacy; market data was always empty).
-- `PoliceChecker` reads the public vehicle page (hidden WebKit, no login) for the police flag, road status, theft notice and specs → `VehiclePageFacts`, translated by `SwedishTerms`.
+- `PoliceChecker` reads the public vehicle page (hidden WebKit, no login) for the status items only (police flag, road-use status, theft notice) → `VehiclePageFacts`, translated by `SwedishTerms`.
 - Results come from `structuredContent`. Tool errors (`isError: true`) become messages on the report.
 - Reports are cached per plate (default 15 min), and concurrent lookups of the same plate share one request.
 
