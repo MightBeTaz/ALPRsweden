@@ -46,14 +46,18 @@ struct NormalizedRect: Codable, Equatable {
 /// New fields must have defaults so older saved blobs keep decoding.
 struct Preferences: Codable, Equatable {
     // Appearance
-    var themePreset: String = ThemePreset.studio.rawValue
+    /// Bumped when defaults change in a way old saved settings should adopt.
+    var prefsVersion: Int = 2
+    var themePreset: String = ThemePreset.noir.rawValue
     var accentHex: String = "#3B82F6"
     var useCustomAccent: Bool = false
-    var appearance: AppearanceMode = .system
+    var appearance: AppearanceMode = .dark
     var cornerRadius: Double = 14
     var fontStyle: FontStyle = .standard
     var compact: Bool = false
     var showConfidence: Bool = true
+    var sidebarCollapsed: Bool = false
+    var sidebarWidth: Double = 320
 
     // Camera
     var cameraID: String?
@@ -79,12 +83,16 @@ struct Preferences: Codable, Equatable {
     // Lookup
     var endpoint: String = BiluppgifterService.defaultEndpoint.absoluteString
     var autoLookup: Bool = true
-    var includeOwner: Bool = true
     var includeListing: Bool = true
     var includeSimilar: Bool = false
     var cacheMinutes: Double = 15
     var playSound: Bool = true
     var historyLimit: Int = 200
+
+    // Police alert (reads biluppgifter.se's "Kan tillhöra Polisen" flag)
+    var policeAlerts: Bool = true
+    var policeAlertSeconds: Double = 20
+    var policeSound: Bool = true
 
     init() {}
 
@@ -97,6 +105,7 @@ struct Preferences: Codable, Equatable {
         useCustomAccent = d(.useCustomAccent, useCustomAccent); appearance = d(.appearance, appearance)
         cornerRadius = d(.cornerRadius, cornerRadius); fontStyle = d(.fontStyle, fontStyle)
         compact = d(.compact, compact); showConfidence = d(.showConfidence, showConfidence)
+        sidebarCollapsed = d(.sidebarCollapsed, sidebarCollapsed); sidebarWidth = d(.sidebarWidth, sidebarWidth)
         cameraID = (try? c.decodeIfPresent(String.self, forKey: .cameraID)) ?? nil
         autoSwitchToContinuity = d(.autoSwitchToContinuity, autoSwitchToContinuity)
         mirrorPreview = d(.mirrorPreview, mirrorPreview); resolution = d(.resolution, resolution)
@@ -107,13 +116,21 @@ struct Preferences: Codable, Equatable {
         requiredHits = d(.requiredHits, requiredHits); cooldownSeconds = d(.cooldownSeconds, cooldownSeconds)
         allowPersonalPlates = d(.allowPersonalPlates, allowPersonalPlates); useROI = d(.useROI, useROI); roi = d(.roi, roi)
         endpoint = d(.endpoint, endpoint); autoLookup = d(.autoLookup, autoLookup)
-        includeOwner = d(.includeOwner, includeOwner); includeListing = d(.includeListing, includeListing)
+        includeListing = d(.includeListing, includeListing)
         includeSimilar = d(.includeSimilar, includeSimilar); cacheMinutes = d(.cacheMinutes, cacheMinutes)
         playSound = d(.playSound, playSound); historyLimit = d(.historyLimit, historyLimit)
+        policeAlerts = d(.policeAlerts, policeAlerts); policeAlertSeconds = d(.policeAlertSeconds, policeAlertSeconds)
+        policeSound = d(.policeSound, policeSound)
+
+        // v1 -> v2: adopt the dark "Noir" look.
+        let version = (try? c.decodeIfPresent(Int.self, forKey: .prefsVersion)) ?? 1
+        if version < 2 { themePreset = ThemePreset.noir.rawValue; appearance = .dark }
+        prefsVersion = 2
     }
 
     var lookupOptions: LookupOptions {
-        LookupOptions(includeOwner: includeOwner, includeListing: includeListing, includeSimilar: includeSimilar)
+        // Owner data is never fetched (privacy). Police status comes from PoliceChecker.
+        LookupOptions(includeOwner: false, includeListing: includeListing, includeSimilar: includeSimilar)
     }
 
     var stabilizerConfig: PlateStabilizer.Config {
@@ -136,6 +153,7 @@ final class PreferencesStore {
         } else {
             prefs = Preferences()
         }
+        save()  // persists any migration
     }
 
     func resetAppearance() {
