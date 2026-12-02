@@ -31,12 +31,12 @@ OpenALPR wasn't found or failed to load. The log shows the reason. Common causes
 
 | Symptom in the viewfinder | Fix |
 |---|---|
-| No boxes at all | Plate too small or blurry. Get closer, use the iPhone camera, raise *Analysis width* to 1920/Full, or check the ROI. |
-| Orange box with garbage text | Glare or angle. Try the *High contrast* filter to judge it, reduce the angle, and avoid direct sunlight on the plate. |
+| No boxes at all | Plate too small or blurry. Use 4K + *Analysis width: Full* (defaults), set *Detection sensitivity* to High/Maximum, try 2× digital zoom (🔍 in the top bar), or check the ROI. |
+| Orange box with garbage text | Glare or angle. Set *Contrast enhancement* to Strong, turn on *Expose and focus on the scan area*, reduce the angle, and avoid direct sunlight on the plate. |
 | Correct text, never confirmed | Lower *Minimum confidence* or set *Confirm after* to 1 frame. |
 | Correct plate looked up again and again | Raise the cooldown (*Ignore same plate for*). |
 | Personalised plates ignored | Enable *Accept personalised plates*. Expect more false reads. |
-| High CPU use | Lower *Max frames analysed / s* (4–6 is plenty) or *Analysis width*. |
+| High CPU use | 4K at full width is demanding. Lower *Max frames analysed / s* (4–6 is plenty), or set *Analysis width* to 1920 (distant plates then need zoom). |
 
 ## Cameras
 

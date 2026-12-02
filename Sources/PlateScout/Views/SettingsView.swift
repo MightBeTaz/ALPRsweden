@@ -132,10 +132,24 @@ private struct RecognitionSettings: View {
                     Button("Reload engine") { model.reloadEngine() }
                 }
             }
+            Section("Range & image") {
+                Picker("Digital zoom", selection: $store.prefs.zoom) {
+                    Text("1× (whole frame)").tag(1.0); Text("1.5×").tag(1.5); Text("2×").tag(2.0); Text("3×").tag(3.0)
+                }
+                Picker("Detection sensitivity", selection: $store.prefs.sensitivity) {
+                    ForEach(DetectionSensitivity.allCases) { Text($0.label).tag($0) }
+                }
+                Picker("Contrast enhancement", selection: $store.prefs.enhancement) {
+                    ForEach(ImageEnhancement.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Expose and focus on the scan area", isOn: $store.prefs.meterOnScanArea)
+                Text("Zoom crops around the scan area (or the centre) and enlarges it so distant plates clear the detector's minimum size. Higher sensitivity finds smaller or fainter plates at the cost of more false boxes. Enhancement pulls down bright skies/reflections and lifts shadows before reading. Metering only works on cameras that support it (see the viewfinder).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Performance") {
                 stepper("Max frames analysed / s", value: $store.prefs.maxFPS, range: 1...30, step: 1, format: "%.0f")
                 Picker("Analysis width", selection: $store.prefs.maxProcessingWidth) {
-                    Text("960 px").tag(960); Text("1280 px").tag(1280); Text("1920 px").tag(1920); Text("Full").tag(0)
+                    Text("Full (recommended)").tag(0); Text("1920 px").tag(1920); Text("1280 px").tag(1280); Text("960 px").tag(960)
                 }
             }
             Section("Accuracy") {

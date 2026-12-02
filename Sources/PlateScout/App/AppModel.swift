@@ -112,6 +112,7 @@ final class AppModel {
         camera.onActiveDeviceChange = { [weak self] device in
             guard let self, let device else { return }
             if self.preferences.prefs.cameraID != device.id { self.preferences.prefs.cameraID = device.id }
+            self.applyCameraMetering()
             self.log("Camera: \(device.name) (\(device.kind.rawValue))")
         }
         pipeline.onOutput = { [weak self] output in self?.handle(output) }
@@ -148,8 +149,12 @@ final class AppModel {
             camera.resolution = new.resolution
             if camera.isRunning, let id = camera.activeDevice?.id { camera.select(deviceID: id) }
         }
+        if old.zoom != new.zoom || old.useROI != new.useROI || old.roi != new.roi
+            || old.meterOnScanArea != new.meterOnScanArea {
+            applyCameraMetering()
+        }
         if old.engine != new.engine || old.openALPRPrefix != new.openALPRPrefix
-            || old.country != new.country || old.region != new.region {
+            || old.country != new.country || old.region != new.region || old.sensitivity != new.sensitivity {
             scheduleEngineReload()
         }
         if old.endpoint != new.endpoint || old.cacheMinutes != new.cacheMinutes {
@@ -170,6 +175,21 @@ final class AppModel {
         }
     }
 
+    /// Digital zoom: centred on the scan area (ROI) if one is set, else the frame centre.
+    var zoomTransform: ZoomTransform {
+        let p = prefs
+        let center = p.useROI ? CGPoint(x: p.roi.x + p.roi.width / 2, y: p.roi.y + p.roi.height / 2)
+                              : CGPoint(x: 0.5, y: 0.5)
+        return ZoomTransform(zoom: max(1, p.zoom), center: center)
+    }
+
+    /// Asks the camera to expose and focus on the scan area (where the camera supports it).
+    func applyCameraMetering() {
+        let p = prefs
+        let point: CGPoint? = p.meterOnScanArea && (p.useROI || p.zoom > 1.01) ? zoomTransform.center : nil
+        camera.setPointOfInterest(point)
+    }
+
     func syncPipelineSettings() {
         let p = prefs
         var s = RecognitionPipeline.Settings()
@@ -178,6 +198,8 @@ final class AppModel {
         s.roi = p.useROI ? p.roi : nil
         s.allowPersonal = p.allowPersonalPlates
         s.stabilizer = p.stabilizerConfig
+        s.zoom = zoomTransform
+        s.enhancement = p.enhancement
         s.debugEnabled = diagnosticsOpen
         pipeline.settings = s
     }
@@ -200,7 +222,12 @@ final class AppModel {
             var problem: String?
             if p.engine != .vision {
                 do {
-                    engine = try OpenALPRPlateEngine(customPrefix: p.openALPRPrefix, country: p.country, region: p.region)
+                    // Keep the full frame for detection (stock OpenALPR shrinks to 1280×720) and
+                    // apply the chosen sensitivity.
+                    let tuning = OpenALPRTuning(maxDetectionWidth: 3840, maxDetectionHeight: 2160,
+                                                strictness: p.sensitivity.strictness)
+                    engine = try OpenALPRPlateEngine(customPrefix: p.openALPRPrefix, country: p.country, region: p.region,
+                                                     tuning: tuning, configDirectory: HistoryStore.directory)
                 } catch {
                     problem = error.localizedDescription
                 }
@@ -399,12 +426,14 @@ final class AppModel {
 
 /// Persists history as JSON in ~/Library/Application Support/PlateScout/.
 enum HistoryStore {
-    static var url: URL {
+    static var directory: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PlateScout", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("history.json")
+        return dir
     }
+
+    static var url: URL { directory.appendingPathComponent("history.json") }
 
     static func load() -> [ScanRecord] {
         guard let data = try? Data(contentsOf: url) else { return [] }

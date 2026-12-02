@@ -29,6 +29,24 @@ enum EngineChoice: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum DetectionSensitivity: String, Codable, CaseIterable, Identifiable {
+    case standard, high, maximum
+    var id: String { rawValue }
+    var label: String {
+        switch self { case .standard: return "Standard"; case .high: return "High"; case .maximum: return "Maximum" }
+    }
+    /// OpenALPR detection_strictness (3 = stock).
+    var strictness: Int {
+        switch self { case .standard: return 3; case .high: return 2; case .maximum: return 1 }
+    }
+}
+
+enum ImageEnhancement: String, Codable, CaseIterable, Identifiable {
+    case off, normal, strong
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
 enum CaptureResolution: String, Codable, CaseIterable, Identifiable {
     case hd720, hd1080, uhd4K
     var id: String { rawValue }
@@ -47,7 +65,7 @@ struct NormalizedRect: Codable, Equatable {
 struct Preferences: Codable, Equatable {
     // Appearance
     /// Bumped when defaults change in a way old saved settings should adopt.
-    var prefsVersion: Int = 3
+    var prefsVersion: Int = 4
     var themePreset: String = ThemePreset.noir.rawValue
     /// The one accent colour (logo, icons, highlights). Set from the colour wheel in the top bar.
     var accentHex: String = "#FF8A00"
@@ -64,7 +82,7 @@ struct Preferences: Codable, Equatable {
     var cameraID: String?
     var autoSwitchToContinuity: Bool = true
     var mirrorPreview: Bool = false
-    var resolution: CaptureResolution = .hd1080
+    var resolution: CaptureResolution = .uhd4K
     var showPreviewOverlay: Bool = true
 
     // Recognition
@@ -73,11 +91,17 @@ struct Preferences: Codable, Equatable {
     var country: String = "eu"
     var region: String = "se"
     var maxFPS: Double = 8
-    var maxProcessingWidth: Int = 1280
+    var maxProcessingWidth: Int = 0   // 0 = full resolution
     var minConfidence: Double = 75
     var requiredHits: Int = 2
     var cooldownSeconds: Double = 60
     var allowPersonalPlates: Bool = false
+    /// Digital zoom for distant plates: crops around the scan area and enlarges it before recognition.
+    var zoom: Double = 1
+    var sensitivity: DetectionSensitivity = .high
+    var enhancement: ImageEnhancement = .normal
+    /// Ask the camera to expose and focus on the scan area (if it supports it).
+    var meterOnScanArea: Bool = true
     var useROI: Bool = false
     var roi: NormalizedRect = NormalizedRect()
 
@@ -114,6 +138,8 @@ struct Preferences: Codable, Equatable {
         maxProcessingWidth = d(.maxProcessingWidth, maxProcessingWidth); minConfidence = d(.minConfidence, minConfidence)
         requiredHits = d(.requiredHits, requiredHits); cooldownSeconds = d(.cooldownSeconds, cooldownSeconds)
         allowPersonalPlates = d(.allowPersonalPlates, allowPersonalPlates); useROI = d(.useROI, useROI); roi = d(.roi, roi)
+        zoom = d(.zoom, zoom); sensitivity = d(.sensitivity, sensitivity)
+        enhancement = d(.enhancement, enhancement); meterOnScanArea = d(.meterOnScanArea, meterOnScanArea)
         endpoint = d(.endpoint, endpoint); autoLookup = d(.autoLookup, autoLookup)
         cacheMinutes = d(.cacheMinutes, cacheMinutes)
         playSound = d(.playSound, playSound); historyLimit = d(.historyLimit, historyLimit)
@@ -125,7 +151,12 @@ struct Preferences: Codable, Equatable {
         if version < 2 { themePreset = ThemePreset.noir.rawValue; appearance = .dark }
         // v3: accent is always the user's colour; reset the old unused default.
         if version < 3 { accentHex = Preferences().accentHex; cornerRadius = Preferences().cornerRadius }
-        prefsVersion = 3
+        // v4: small plates need the full frame. Move off the old 1080p / 1280 px defaults.
+        if version < 4 {
+            if resolution == .hd1080 { resolution = .uhd4K }
+            if maxProcessingWidth == 1280 { maxProcessingWidth = 0 }
+        }
+        prefsVersion = 4
     }
 
     var lookupOptions: LookupOptions {

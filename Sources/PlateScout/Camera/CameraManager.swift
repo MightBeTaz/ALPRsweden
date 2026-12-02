@@ -45,7 +45,12 @@ final class CameraManager: NSObject {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var fpsCounter = 0
     @ObservationIgnored private var fpsWindowStart = CACurrentMediaTime()
-    @ObservationIgnored var resolution: CaptureResolution = .hd1080
+    @ObservationIgnored var resolution: CaptureResolution = .uhd4K
+    /// Where to meter exposure/focus (normalized, top-left origin); nil = camera default.
+    @ObservationIgnored private var pointOfInterest: CGPoint?
+    /// What the active camera supports (shown in the viewfinder).
+    private(set) var supportsExposurePoint = false
+    private(set) var supportsFocusPoint = false
     @ObservationIgnored var autoSwitchToContinuity = true
 
     private static var deviceTypes: [AVCaptureDevice.DeviceType] {
@@ -148,6 +153,7 @@ final class CameraManager: NSObject {
             do {
                 try self.configure(device: device, preset: preset)
                 if !self.session.isRunning { self.session.startRunning() }
+                self.applyPointOfInterest(to: device)
                 let dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
                 DispatchQueue.main.async {
                     self.activeDevice = Self.describe(device)
@@ -160,6 +166,40 @@ final class CameraManager: NSObject {
             } catch {
                 DispatchQueue.main.async { self.lastError = error.localizedDescription; self.isRunning = false }
             }
+        }
+    }
+
+    /// Meter exposure and focus on `point` (normalized, top-left origin), or reset with nil.
+    func setPointOfInterest(_ point: CGPoint?) {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.pointOfInterest = point
+            if let device = self.currentInput?.device { self.applyPointOfInterest(to: device) }
+        }
+    }
+
+    /// Runs on the session queue.
+    private func applyPointOfInterest(to device: AVCaptureDevice) {
+        let p = pointOfInterest ?? CGPoint(x: 0.5, y: 0.5)
+        let exposure = device.isExposurePointOfInterestSupported
+        let focus = device.isFocusPointOfInterestSupported
+        do {
+            try device.lockForConfiguration()
+            if exposure {
+                device.exposurePointOfInterest = p
+                if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+            }
+            if focus {
+                device.focusPointOfInterest = p
+                if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            }
+            device.unlockForConfiguration()
+        } catch {
+            // Not fatal: the camera keeps its own metering.
+        }
+        DispatchQueue.main.async {
+            self.supportsExposurePoint = exposure
+            self.supportsFocusPoint = focus
         }
     }
 

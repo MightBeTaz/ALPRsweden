@@ -40,6 +40,54 @@ public struct OpenALPRInstallation: Sendable, Equatable {
     }
 }
 
+extension OpenALPRInstallation {
+    /// Writes a copy of the installation's config with `overrides` applied
+    /// (existing keys replaced, missing keys appended) and returns its path.
+    ///
+    /// PlateScout uses this to stop OpenALPR shrinking frames to 1280×720
+    /// before detection (`max_detection_input_width/height`) and to set the
+    /// detector strictness.
+    public func writeTunedConfig(overrides: [String: String], to directory: URL) throws -> String {
+        var lines = try String(contentsOfFile: config, encoding: .utf8).components(separatedBy: "\n")
+        var pending = overrides
+        for (i, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.hasPrefix(";"), let eq = trimmed.firstIndex(of: "=") else { continue }
+            let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces)
+            if let value = pending.removeValue(forKey: key) { lines[i] = "\(key) = \(value)" }
+        }
+        if !pending.isEmpty {
+            lines.append("")
+            lines.append("; PlateScout overrides")
+            for (k, v) in pending.sorted(by: { $0.key < $1.key }) { lines.append("\(k) = \(v)") }
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let out = directory.appendingPathComponent("openalpr.tuned.conf")
+        try lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        return out.path
+    }
+}
+
+/// Detection tuning that PlateScout applies on top of the stock config.
+public struct OpenALPRTuning: Sendable, Equatable {
+    /// Largest frame OpenALPR may analyse without shrinking it first. Stock: 1280×720.
+    public var maxDetectionWidth: Int
+    public var maxDetectionHeight: Int
+    /// 1 (finds the most, more false hits) … 3 (stock, strict).
+    public var strictness: Int
+
+    public init(maxDetectionWidth: Int = 3840, maxDetectionHeight: Int = 2160, strictness: Int = 3) {
+        self.maxDetectionWidth = maxDetectionWidth; self.maxDetectionHeight = maxDetectionHeight
+        self.strictness = strictness
+    }
+
+    public var overrides: [String: String] {
+        ["max_detection_input_width": String(maxDetectionWidth),
+         "max_detection_input_height": String(maxDetectionHeight),
+         "detection_strictness": String(min(max(strictness, 1), 3))]
+    }
+}
+
 public enum OpenALPRError: Error, LocalizedError {
     case notInstalled([String])
     case libraryLoadFailed(String)
@@ -85,9 +133,14 @@ public final class OpenALPRRecognizer: @unchecked Sendable {
         instance = inst
     }
 
-    public convenience init(customPrefix: String? = nil, country: String = "eu", region: String = "se") throws {
-        guard let inst = OpenALPRInstallation.locate(custom: customPrefix) else {
+    public convenience init(customPrefix: String? = nil, country: String = "eu", region: String = "se",
+                            tuning: OpenALPRTuning? = nil, configDirectory: URL? = nil) throws {
+        guard var inst = OpenALPRInstallation.locate(custom: customPrefix) else {
             throw OpenALPRError.notInstalled(OpenALPRInstallation.searchPrefixes(custom: customPrefix))
+        }
+        if let tuning {
+            let dir = configDirectory ?? FileManager.default.temporaryDirectory.appendingPathComponent("PlateScout")
+            inst.config = try inst.writeTunedConfig(overrides: tuning.overrides, to: dir)
         }
         try self.init(installation: inst, country: country, region: region)
     }

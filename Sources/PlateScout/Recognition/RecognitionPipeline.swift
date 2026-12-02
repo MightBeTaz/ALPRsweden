@@ -31,6 +31,9 @@ final class RecognitionPipeline: @unchecked Sendable {
         var allowPersonal = false
         var stabilizer = PlateStabilizer.Config()
         var debugEnabled = false
+        /// Digital zoom for distant plates (1 = off).
+        var zoom = ZoomTransform()
+        var enhancement: ImageEnhancement = .off
     }
 
     var onOutput: ((PipelineOutput) -> Void)?
@@ -83,8 +86,29 @@ final class RecognitionPipeline: @unchecked Sendable {
         lastProcessed = now
 
         do {
-            let output: PipelineOutput = try converter.prepare(pixelBuffer, maxWidth: s.maxWidth, needBGR: engine.needsBGR) { frame in
-                let analysis = try engine.analyze(frame, roi: s.roi, allowPersonal: s.allowPersonal)
+            let zooming = s.zoom.zoom > 1.01
+            let crop = zooming ? s.zoom.crop : CGRect(x: 0, y: 0, width: 1, height: 1)
+            let output: PipelineOutput = try converter.prepare(pixelBuffer, crop: crop, zoom: s.zoom.zoom,
+                                                               maxWidth: s.maxWidth, needBGR: engine.needsBGR,
+                                                               enhancement: s.enhancement) { frame in
+                // When zooming, the crop itself is the scan area. OpenALPR gets the cropped pixels;
+                // Vision gets the crop as its region of interest on the full frame.
+                let roi: NormalizedRect? = zooming
+                    ? (engine.usesPreparedPixels ? nil
+                       : NormalizedRect(x: frame.crop.minX, y: frame.crop.minY, width: frame.crop.width, height: frame.crop.height))
+                    : s.roi
+                let local = try engine.analyze(frame, roi: roi, allowPersonal: s.allowPersonal)
+
+                // Readings in full-frame coordinates (for overlays, stabilizer and history).
+                var analysis = local
+                if engine.usesPreparedPixels && zooming {
+                    let c = frame.crop
+                    analysis.readings = local.readings.map { r in
+                        var r = r
+                        r.polygon = r.polygon.map { PlatePoint(x: c.minX + $0.x * c.width, y: c.minY + $0.y * c.height) }
+                        return r
+                    }
+                }
                 let confirmations = stabilizer.ingest(analysis.readings, at: now)
 
                 var image: CGImage?
@@ -94,8 +118,16 @@ final class RecognitionPipeline: @unchecked Sendable {
 
                 var crops: [String: CGImage] = [:]
                 if let image {
+                    // `image` shows the prepared pixels, so crop with prepared-pixel coordinates.
+                    let c = frame.crop
+                    let source: [PlateReading] = engine.usesPreparedPixels ? local.readings
+                        : analysis.readings.map { r in
+                            var r = r
+                            r.polygon = r.polygon.map { PlatePoint(x: ($0.x - c.minX) / c.width, y: ($0.y - c.minY) / c.height) }
+                            return r
+                        }
                     for c in confirmations {
-                        if let r = analysis.readings.first(where: { $0.plate == c.plate }), !r.polygon.isEmpty,
+                        if let r = source.first(where: { $0.plate == c.plate }), !r.polygon.isEmpty,
                            let crop = image.cropped(normalized: r.boundingBox) {
                             crops[c.plate] = crop
                         }

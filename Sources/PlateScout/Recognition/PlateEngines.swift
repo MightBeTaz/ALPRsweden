@@ -9,6 +9,9 @@ protocol PlateEngine: AnyObject {
     /// Extra details shown in the viewfinder (library path, config, ...).
     var details: [String: String] { get }
     var needsBGR: Bool { get }
+    /// True if readings are relative to the prepared (cropped) pixels; false if the
+    /// engine already reports full-frame coordinates.
+    var usesPreparedPixels: Bool { get }
     func analyze(_ frame: PreparedFrame, roi: NormalizedRect?, allowPersonal: Bool) throws -> FrameAnalysis
 }
 
@@ -18,6 +21,7 @@ final class OpenALPRPlateEngine: PlateEngine {
     let recognizer: OpenALPRRecognizer
     var displayName: String { "OpenALPR" }
     var needsBGR: Bool { true }
+    var usesPreparedPixels: Bool { true }
     var details: [String: String] {
         ["Library": recognizer.installation.library,
          "Config": recognizer.installation.config,
@@ -25,8 +29,9 @@ final class OpenALPRPlateEngine: PlateEngine {
          "Country / region": "\(recognizer.country) / \(recognizer.region)"]
     }
 
-    init(customPrefix: String?, country: String, region: String) throws {
-        recognizer = try OpenALPRRecognizer(customPrefix: customPrefix, country: country, region: region)
+    init(customPrefix: String?, country: String, region: String, tuning: OpenALPRTuning, configDirectory: URL) throws {
+        recognizer = try OpenALPRRecognizer(customPrefix: customPrefix, country: country, region: region,
+                                            tuning: tuning, configDirectory: configDirectory)
     }
 
     func analyze(_ frame: PreparedFrame, roi: NormalizedRect?, allowPersonal: Bool) throws -> FrameAnalysis {
@@ -48,6 +53,7 @@ final class OpenALPRPlateEngine: PlateEngine {
 final class VisionPlateEngine: PlateEngine {
     var displayName: String { "Apple Vision" }
     var needsBGR: Bool { false }
+    var usesPreparedPixels: Bool { false }
     var details: [String: String] { ["Mode": accurate ? "Accurate" : "Fast", "Note": "Text recognition + Swedish plate filter"] }
     var accurate = true
 

@@ -47,7 +47,8 @@ struct ViewfinderView: View {
                                          imageSize: CGSize(width: image.width, height: image.height),
                                          fill: false,
                                          roi: (showROI && store.prefs.useROI) ? store.prefs.roi : nil,
-                                         accent: theme.accent)
+                                         accent: theme.accent,
+                                         zoom: model.zoomTransform)
                         }
                     } else {
                         VStack(spacing: 8) {
@@ -123,6 +124,9 @@ struct ViewfinderView: View {
             stat("Frame time", String(format: "%.0f ms", d.lastMs))
             stat("Engine time", String(format: "%.0f ms", d.analysis?.processingTimeMs ?? 0))
             stat("Analysed at", "\(Int(d.processedSize.width))×\(Int(d.processedSize.height))")
+            stat("Zoom", String(format: "%.1f×", model.preferences.prefs.zoom))
+            stat("Enhance", model.preferences.prefs.enhancement.label)
+            stat("Metering", model.camera.supportsExposurePoint ? "Scan area" : "Camera auto")
         }
         .card()
     }

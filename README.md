@@ -153,6 +153,38 @@ USB and other external cameras appear as **External**. Use *Refresh* in the came
 
 ---
 
+## Range, contrast and IR
+
+### Why distant plates were missed
+
+Stock OpenALPR shrinks every frame to **1280×720 before looking for plates**, and ignores plates under **65 px wide** in that shrunken image. On a 4K frame, a plate had to be about 195 px wide (~5% of the frame) before it could trigger. PlateScout now generates a tuned OpenALPR config (`~/Library/Application Support/PlateScout/openalpr.tuned.conf`) that keeps the full resolution. It also captures in 4K and analyses at full width by default.
+
+Synthetic benchmark (60 4K scenes, plates detected out of 10):
+
+| Plate width in 4K frame | 60 px | 80 px | 100 px | 130 px | 160 px | 200 px |
+|---|---|---|---|---|---|---|
+| Before (1280 px, stock) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Full res + sensitivity *High* | 0 | 0 | 2 | **9** | **8** | 6 |
+| + 2× digital zoom | 1 | **5** | 2 | 6 | 4 | 7 |
+
+### What you can adjust (Settings › Recognition › Range & image, plus the 🔍 menu in the top bar)
+
+- **Digital zoom (1×–3×):** crops around the scan area (your ROI, or the frame centre) and enlarges it before recognition, so distant plates clear the detector's minimum size. The preview zooms with it. Use it when plates appear in a known part of the view (e.g. a lane), because anything outside the crop is ignored.
+- **Detection sensitivity:** *High* (default) finds smaller and fainter plates than stock OpenALPR. *Maximum* finds even more, with more false boxes.
+- **Contrast enhancement:** before reading, compresses bright skies and reflections, lifts shadows, removes colour, adds contrast and sharpens small characters. Runs on the GPU. *Normal* by default; try *Strong* against low sun or at night.
+- **Expose and focus on the scan area:** asks the camera to meter on the zoom/ROI centre instead of the whole scene, so a bright sky doesn't leave the plate dark. Works only on cameras that support it. The viewfinder shows *Metering: Scan area* or *Camera auto*.
+
+### Can I use IR like real ALPR cameras?
+
+Not with the iPhone or a normal webcam. Professional ALPR cameras use an **infrared illuminator (850 or 940 nm)** and an **IR-pass filter**. The retroreflective plate bounces the IR straight back, so the plate is bright while the rest of the scene goes dark. They also use a very short shutter to freeze moving cars. iPhones and webcams have an **IR-cut filter** that blocks exactly that light, and Continuity Camera doesn't expose the iPhone's Face ID/LiDAR IR hardware.
+
+If you want that setup, use a **USB (UVC) camera** with built-in IR LEDs and a switchable IR-cut filter. PlateScout supports these as an *External* camera, with no changes needed. Look for:
+
+- **UVC/USB, not IP-only.** Many "LPR cameras" only stream over the network (RTSP), which PlateScout doesn't read yet.
+- **850 nm IR LEDs** (brighter than 940 nm, with a faint red glow) or a separate IR illuminator.
+- A **varifocal lens** (e.g. 5–50 mm), so plates at your distance are at least ~130 px wide.
+- A **fast shutter / global shutter** or a "WDR/BLC" mode, against motion blur and backlight.
+
 ## Settings
 
 | Tab | What you can change |

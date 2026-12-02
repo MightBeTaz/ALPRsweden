@@ -7,10 +7,14 @@ import PlateScoutCore
 struct CameraPreviewView: NSViewRepresentable {
     let session: AVCaptureSession
     var mirrored: Bool
+    var zoom = ZoomTransform()
 
     func makeNSView(context: Context) -> PreviewNSView { PreviewNSView(session: session) }
 
-    func updateNSView(_ view: PreviewNSView, context: Context) { view.setMirrored(mirrored) }
+    func updateNSView(_ view: PreviewNSView, context: Context) {
+        view.setMirrored(mirrored)
+        view.setZoom(zoom)
+    }
 
     final class PreviewNSView: NSView {
         let previewLayer: AVCaptureVideoPreviewLayer
@@ -27,11 +31,30 @@ struct CameraPreviewView: NSViewRepresentable {
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+        private var zoom = ZoomTransform()
+
         override func layout() {
             super.layout()
+            applyGeometry()
+        }
+
+        /// Shows the same region the recogniser analyses: scale by `zoom` about its centre.
+        func setZoom(_ z: ZoomTransform) {
+            guard z != zoom else { return }
+            zoom = z
+            applyGeometry()
+        }
+
+        private func applyGeometry() {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            previewLayer.transform = CATransform3DIdentity
             previewLayer.frame = bounds
+            // Layer coordinates have a bottom-left origin; the zoom centre is top-left based.
+            let anchor = CGPoint(x: zoom.center.x, y: 1 - zoom.center.y)
+            previewLayer.anchorPoint = anchor
+            previewLayer.position = CGPoint(x: bounds.width * anchor.x, y: bounds.height * anchor.y)
+            previewLayer.transform = CATransform3DMakeScale(zoom.zoom, zoom.zoom, 1)
             CATransaction.commit()
         }
 
@@ -54,6 +77,8 @@ struct PlateOverlay: View {
     var roi: NormalizedRect?
     var showLabels = true
     var accent: Color
+    /// Zoom applied to the image underneath (preview or analysed crop).
+    var zoom = ZoomTransform()
 
     var body: some View {
         Canvas { ctx, size in
@@ -63,7 +88,8 @@ struct PlateOverlay: View {
             let dw = imageSize.width * scale, dh = imageSize.height * scale
             let ox = (size.width - dw) / 2, oy = (size.height - dh) / 2
             func map(_ x: Double, _ y: Double) -> CGPoint {
-                CGPoint(x: ox + (mirrored ? 1 - x : x) * dw, y: oy + y * dh)
+                let (zx, zy) = zoom.apply(x, y)
+                return CGPoint(x: ox + (mirrored ? 1 - zx : zx) * dw, y: oy + zy * dh)
             }
 
             if let roi {
@@ -110,11 +136,11 @@ struct LiveCameraCard: View {
         let prefs = model.preferences.prefs
         ZStack(alignment: .bottomLeading) {
             if model.camera.isRunning {
-                CameraPreviewView(session: model.camera.session, mirrored: prefs.mirrorPreview)
+                CameraPreviewView(session: model.camera.session, mirrored: prefs.mirrorPreview, zoom: model.zoomTransform)
                 if prefs.showPreviewOverlay {
                     PlateOverlay(readings: model.liveReadings, imageSize: model.camera.frameSize, fill: true,
                                  mirrored: prefs.mirrorPreview, roi: prefs.useROI ? prefs.roi : nil,
-                                 showLabels: false, accent: theme.accent)
+                                 showLabels: false, accent: theme.accent, zoom: model.zoomTransform)
                 }
             } else {
                 placeholder

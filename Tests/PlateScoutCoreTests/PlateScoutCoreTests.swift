@@ -207,3 +207,39 @@ final class SwedishTermsTests: XCTestCase {
         XCTAssertNil(VehiclePageFacts().registeredForRoadUse)
     }
 }
+
+
+final class OpenALPRTuningTests: XCTestCase {
+    func testWritesOverrides() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ps-tune-\(UUID().uuidString)")
+        let base = dir.appendingPathComponent("base.conf")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "; comment\nruntime_dir = /x\nmax_detection_input_width = 1280\ndetection_strictness = 3\n"
+            .write(to: base, atomically: true, encoding: .utf8)
+        let inst = OpenALPRInstallation(prefix: "/x", library: "/x/lib", config: base.path, runtimeData: "/x/rt")
+        let path = try inst.writeTunedConfig(overrides: OpenALPRTuning(strictness: 2).overrides, to: dir)
+        let text = try String(contentsOfFile: path, encoding: .utf8)
+        XCTAssertTrue(text.contains("max_detection_input_width = 3840"))
+        XCTAssertFalse(text.contains("max_detection_input_width = 1280"))
+        XCTAssertTrue(text.contains("detection_strictness = 2"))
+        XCTAssertTrue(text.contains("max_detection_input_height = 2160"), "missing keys are appended")
+        XCTAssertTrue(text.contains("runtime_dir = /x"))
+    }
+
+    /// Real OpenALPR: a plate that is too small for the stock 1280×720 detection
+    /// limit is found once the tuned config keeps the full resolution.
+    func testTunedConfigFindsSmallPlate() throws {
+        guard let prefix = ProcessInfo.processInfo.environment["PLATESCOUT_OPENALPR_PREFIX"] else {
+            throw XCTSkip("set PLATESCOUT_OPENALPR_PREFIX to run")
+        }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "small-plate-wide", withExtension: "ppm", subdirectory: "Fixtures"))
+        let (bgr, w, h) = try OpenALPRIntegrationTests.loadPPMasBGR(url)
+        let stock = try OpenALPRRecognizer(customPrefix: prefix)
+        let missed = try bgr.withUnsafeBufferPointer { try stock.analyzeBGR($0.baseAddress!, width: w, height: h) }
+        XCTAssertTrue(missed.readings.isEmpty, "stock config shrinks the frame and misses the plate")
+
+        let tuned = try OpenALPRRecognizer(customPrefix: prefix, tuning: OpenALPRTuning(strictness: 2))
+        let found = try bgr.withUnsafeBufferPointer { try tuned.analyzeBGR($0.baseAddress!, width: w, height: h) }
+        XCTAssertEqual(found.readings.first?.plate, "KLM234", found.rawJSON ?? "")
+    }
+}

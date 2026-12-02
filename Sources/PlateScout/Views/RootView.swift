@@ -118,6 +118,25 @@ struct TopBar: View {
             .fixedSize()
             .help("Camera")
 
+            Menu {
+                ForEach([1.0, 1.5, 2.0, 3.0], id: \.self) { z in
+                    Button {
+                        model.preferences.prefs.zoom = z
+                    } label: {
+                        Text(String(format: "%.1f×", z) + (model.preferences.prefs.zoom == z ? "  ✓" : ""))
+                    }
+                }
+                Divider()
+                Text("Zoom crops around the scan area and enlarges it, so distant plates are big enough to detect.")
+            } label: {
+                BarLabel(symbol: "plus.magnifyingglass",
+                         text: model.preferences.prefs.zoom > 1.01 ? String(format: "%.1f×", model.preferences.prefs.zoom) : nil)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Digital zoom for distant plates")
+
             BarButton(symbol: model.camera.isRunning ? "pause.fill" : "play.fill",
                       active: model.camera.isRunning, help: "Scan / pause (⌘R)") { model.toggleScanning() }
 
