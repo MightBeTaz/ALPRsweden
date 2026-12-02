@@ -67,20 +67,20 @@ final class VisionPlateEngine: PlateEngine {
         let observations = request.results ?? []
         var readings: [PlateReading] = []
 
-        func polygon(_ o: VNRecognizedTextObservation) -> [NormalizedPoint] {
+        func polygon(_ o: VNRecognizedTextObservation) -> [PlatePoint] {
             // Convert to full-image normalized coordinates with a top-left origin.
-            func map(_ p: CGPoint) -> NormalizedPoint {
+            func map(_ p: CGPoint) -> PlatePoint {
                 var x = p.x, y = p.y
                 if let roi {
                     x = roi.x + x * roi.width
                     y = (1 - roi.y - roi.height) + y * roi.height
                 }
-                return NormalizedPoint(x: x, y: 1 - y)
+                return PlatePoint(x: x, y: 1 - y)
             }
             return [map(o.topLeft), map(o.topRight), map(o.bottomRight), map(o.bottomLeft)]
         }
 
-        func reading(from cands: [PlateCandidate], poly: [NormalizedPoint]) -> PlateReading? {
+        func reading(from cands: [PlateCandidate], poly: [PlatePoint]) -> PlateReading? {
             guard let best = SwedishPlate.best(from: cands, allowPersonal: allowPersonal) else { return nil }
             return PlateReading(rawText: cands.first?.text ?? best.plate, plate: best.plate, confidence: best.score,
                                 polygon: poly, candidates: cands, processingTimeMs: 0)

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A point in normalized image coordinates (0...1, origin top-left).
-public struct NormalizedPoint: Codable, Hashable, Sendable {
+public struct PlatePoint: Codable, Hashable, Sendable {
     public var x: Double
     public var y: Double
     public init(x: Double, y: Double) { self.x = x; self.y = y }
@@ -26,11 +26,11 @@ public struct PlateReading: Codable, Hashable, Sendable, Identifiable {
     public var plate: String?
     public var confidence: Double
     /// Corner polygon in normalized coordinates (usually 4 points, clockwise from top-left).
-    public var polygon: [NormalizedPoint]
+    public var polygon: [PlatePoint]
     public var candidates: [PlateCandidate]
     public var processingTimeMs: Double
 
-    public init(rawText: String, plate: String?, confidence: Double, polygon: [NormalizedPoint],
+    public init(rawText: String, plate: String?, confidence: Double, polygon: [PlatePoint],
                 candidates: [PlateCandidate], processingTimeMs: Double) {
         self.rawText = rawText; self.plate = plate; self.confidence = confidence
         self.polygon = polygon; self.candidates = candidates; self.processingTimeMs = processingTimeMs

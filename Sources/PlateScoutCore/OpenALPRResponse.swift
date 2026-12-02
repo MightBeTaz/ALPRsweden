@@ -43,7 +43,7 @@ public struct OpenALPRResponse: Decodable, Sendable {
                 rawText: r.plate,
                 plate: best?.plate,
                 confidence: best?.score ?? r.confidence,
-                polygon: r.coordinates.map { NormalizedPoint(x: $0.x / w, y: $0.y / h) },
+                polygon: r.coordinates.map { PlatePoint(x: $0.x / w, y: $0.y / h) },
                 candidates: cands,
                 processingTimeMs: r.processing_time_ms ?? 0
             )
