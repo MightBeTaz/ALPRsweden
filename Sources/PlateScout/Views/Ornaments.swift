@@ -4,21 +4,6 @@ import SwiftUI
 // All animations are cheap (opacity/offset only) and stop under Reduce Motion.
 
 enum ASCII {
-    /// Front view with a Swedish plate (49 columns, symmetric).
-    static let car = #"""
-              _____________________________
-            ,'                             `.
-           /  ,'                         `.  \
-          /  /                             \  \
-    _____/__/_______________________________\__\_____
-    /                                               \
-    |   .--.       ___________________       .--.   |
-    |  ( () )     |    [S]  ABC 12D   |     ( () )  |
-    |   '--'      |___________________|      '--'   |
-    \_______________________________________________/
-     |_____|                                 |_____|
-    """#
-
     static let logo = "▞▚ PLATESCOUT"
 
     static let police = "[!]  P O L I C E  [!]"
@@ -173,3 +158,60 @@ struct SectionLabel: View {
         .font(theme.mono(11, .medium))
     }
 }
+
+// MARK: - Abstract field
+
+/// An abstract ASCII "wave field": overlapping sine waves rendered as a
+/// character-density grid. The densest cells are drawn on a second, aligned
+/// layer in the accent colour. One string per layer per frame (~640 glyphs at
+/// 15 fps), so it is very cheap. Slows down when idle, static under Reduce Motion.
+struct AsciiField: View {
+    var cols = 40
+    var rows = 15
+    var active = true
+    var accent: Color
+    var base: Color
+    var font: Font
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let ramp = Array(" .:-=+*#")
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: reduceMotion ? 3600 : 1.0 / 15)) { ctx in
+            let t = reduceMotion ? 0 : ctx.date.timeIntervalSinceReferenceDate * (active ? 1 : 0.25)
+            let (lo, hi) = Self.frame(cols: cols, rows: rows, t: t)
+            ZStack(alignment: .topLeading) {
+                Text(lo).foregroundStyle(base)
+                Text(hi).foregroundStyle(accent)
+            }
+            .font(font)
+            .fixedSize()
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Builds the two aligned layers: low/mid densities, and the top band.
+    static func frame(cols: Int, rows: Int, t: Double) -> (String, String) {
+        let cx = Double(cols) / 2, cy = Double(rows) / 2
+        var lo = "", hi = ""
+        lo.reserveCapacity((cols + 1) * rows); hi.reserveCapacity((cols + 1) * rows)
+        for y in 0..<rows {
+            for x in 0..<cols {
+                // Monospace cells are ~2x taller than wide; halve x for round ripples.
+                let fx = Double(x) * 0.5, fy = Double(y)
+                let dx = fx - cx * 0.5, dy = fy - cy
+                var v = sin(fx * 0.55 + t * 0.9)
+                v += sin(fy * 0.45 - t * 0.7)
+                v += sin((fx + fy) * 0.32 + t * 0.5)
+                v += sin((dx * dx + dy * dy).squareRoot() * 0.9 - t * 1.6)
+                let n = (v + 4) / 8  // 0...1
+                let i = min(ramp.count - 1, max(0, Int(n * Double(ramp.count))))
+                let ch = ramp[i]
+                if i >= ramp.count - 2 { lo.append(" "); hi.append(ch) }
+                else { lo.append(ch); hi.append(" ") }
+            }
+            if y < rows - 1 { lo.append("\n"); hi.append("\n") }
+        }
+        return (lo, hi)
+    }
+}
+

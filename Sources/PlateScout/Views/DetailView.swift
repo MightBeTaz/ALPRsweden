@@ -111,24 +111,20 @@ struct EmptyStateView: View {
     }
 }
 
-/// The ASCII car inside a viewfinder: accent corner brackets, a sweeping scan
-/// line, accent-tinted plate characters and an "awaiting plate" caption.
+/// An abstract ASCII wave field inside a viewfinder: accent corner brackets
+/// and an "awaiting plate" caption.
 struct CarViewfinder: View {
     var live: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12 * theme.scale) {
-            ZStack {
-                carText
-                    .font(theme.mono(12))
-                    .fixedSize()
-                    .padding(.horizontal, 26 * theme.scale)
-                    .padding(.vertical, 22 * theme.scale)
-                    .overlay { CornerBrackets(color: theme.accent, length: 16 * theme.scale) }
-                if live { ScanLine(color: theme.accent).padding(.vertical, 10 * theme.scale) }
-            }
-            .fixedSize()
+            AsciiField(active: live, accent: theme.accent, base: theme.textMuted.opacity(0.55),
+                       font: theme.mono(12))
+                .padding(.horizontal, 22 * theme.scale)
+                .padding(.vertical, 18 * theme.scale)
+                .overlay { CornerBrackets(color: theme.accent, length: 16 * theme.scale) }
+                .fixedSize()
 
             HStack(spacing: 8) {
                 Text(live ? "[SCAN]" : "[IDLE]").foregroundStyle(live ? theme.accent : theme.textMuted)
@@ -138,17 +134,6 @@ struct CarViewfinder: View {
             .font(theme.mono(11, .medium))
             .padding(.leading, 4)
         }
-    }
-
-    /// Muted car with the plate characters tinted in the accent colour.
-    private var carText: Text {
-        let car = ASCII.car
-        guard let r = car.range(of: "ABC 12D") else {
-            return Text(car).foregroundColor(theme.textMuted.opacity(0.75))
-        }
-        return Text(car[..<r.lowerBound]).foregroundColor(theme.textMuted.opacity(0.75))
-            + Text(car[r]).foregroundColor(theme.accent)
-            + Text(car[r.upperBound...]).foregroundColor(theme.textMuted.opacity(0.75))
     }
 }
 
